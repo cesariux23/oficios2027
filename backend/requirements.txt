@@ -1,0 +1,9 @@
+asgiref==3.13.0
+Django==6.1.4
+django-cors-headers==4.9.0
+django-mysql==4.19.0
+djangorestframework==3.18.3
+djangorestframework_simplejwt==5.5.1
+mysqlclient==2.3.2
+PyJWT==2.15.1
+sqlparse==0.6.1
