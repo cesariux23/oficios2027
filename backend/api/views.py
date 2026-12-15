@@ -10,7 +10,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
-from .models import Emision, Area, Departamento, Documento, TipoDocumento, SerieNumerica, NumeroDocumento
+from .models import Emision, Responsable, Area, Departamento, Documento, TipoDocumento, SerieNumerica, NumeroDocumento
 from .serializers import EmisionSerializer, TipoDocumentoSerializer
 
 class TipoDocumentoListView(APIView):
@@ -70,6 +70,10 @@ class EmisionView(APIView):
         ccp = data.get('ccp', '')
         registro_multiple = data.get('registro_multiple', False)
         destinatarios = data.get('destinatarios', [])
+        
+        remitente_nombre = data.get('nombre_remitente', '').strip().upper()
+        remitente_cargo = data.get('cargo_remitente', '').strip().upper()
+        actualizar_resp = data.get('actualizar_responsable', False)
 
         if not tipo_doc_id or not fecha_doc or not asunto or not destinatarios:
             return Response(
@@ -108,11 +112,32 @@ class EmisionView(APIView):
                 'cargo': ', '.join(d['cargo'].strip().upper() for d in destinatarios)
             }]
 
-        remitente_nombre = f"{request.user.first_name} {request.user.last_name}".strip().upper() or request.user.username.upper()
         descripcion_final = f"{descripcion}\nC.c.p. {ccp}".strip() if ccp else descripcion
 
         try:
             with transaction.atomic():
+                # Si el usuario confirmó actualizar al titular del área/departamento elegido en la serie:
+                if actualizar_resp and remitente_nombre:
+                    target_obj = (
+                        Departamento.objects.select_for_update().get(pk=serie_depto_id)
+                        if serie_depto_id
+                        else Area.objects.select_for_update().get(pk=serie_area_id)
+                    )
+
+                    # Desactivar el responsable anterior en el historial
+                    if target_obj.responsable:
+                        target_obj.responsable.activo = False
+                        target_obj.responsable.save(update_fields=['activo'])
+
+                    # Crear el nuevo titular vigente y enlazarlo
+                    nuevo_resp = Responsable.objects.create(
+                        nombre=remitente_nombre,
+                        cargo=remitente_cargo,
+                        activo=True
+                    )
+                    target_obj.responsable = nuevo_resp
+                    target_obj.save(update_fields=['responsable'])
+
                 # Buscar o crear la SerieNumerica usando serie_area_id y serie_depto_id
                 filtro_serie = {
                     'tipo_documento_id': tipo_doc_id,
@@ -166,6 +191,7 @@ class EmisionView(APIView):
                             disponible=False
                         )
 
+                    # Al crear cada Documento en el ciclo:
                     doc = Documento.objects.create(
                         numero_documento=num_doc.numero,
                         fecha_documento=fecha_doc,
@@ -175,7 +201,7 @@ class EmisionView(APIView):
                         cargo_destinatario=item['cargo'],
                         descripcion_breve=descripcion_final,
                         nombre_remitente=remitente_nombre,
-                        cargo_remitente='',
+                        cargo_remitente=remitente_cargo,
                         estado='Registrado',
                         tipo_documento_id=tipo_doc_id
                     )

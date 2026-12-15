@@ -130,10 +130,19 @@ const confirmarCancelacion = async () => {
           <p class="font-medium text-gray-800 uppercase mt-0.5">{{ emision.documento.asunto }}</p>
         </div>
 
-        <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100">
-          <span class="text-xs text-gray-400 uppercase block">Destinatario</span>
-          <p class="font-semibold text-gray-800 uppercase mt-0.5">{{ emision.documento.nombre_destinatario }}</p>
-          <p class="text-xs text-gray-500 uppercase">{{ emision.documento.cargo_destinatario }}</p>
+        <!-- Destinatario y Remitente -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100">
+            <span class="text-xs text-gray-400 uppercase block">Destinatario</span>
+            <p class="font-semibold text-gray-800 uppercase mt-0.5">{{ emision.documento.nombre_destinatario }}</p>
+            <p class="text-xs text-gray-500 uppercase">{{ emision.documento.cargo_destinatario }}</p>
+          </div>
+
+          <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100">
+            <span class="text-xs text-gray-400 uppercase block">Remitente</span>
+            <p class="font-semibold text-gray-800 uppercase mt-0.5">{{ emision.documento.nombre_remitente }}</p>
+            <p class="text-xs text-gray-500 uppercase">{{ emision.documento.cargo_remitente }}</p>
+          </div>
         </div>
 
         <div>

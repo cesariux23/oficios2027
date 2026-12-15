@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import api from '@/services/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import DocumentoForm from '@/components/documentos/DocumentoForm.vue'
 import { ArrowLeft, Save } from 'lucide-vue-next'
 import { useNotificacionStore } from '@/stores/notificacion'
@@ -29,39 +30,40 @@ const documento = ref({
   destinatarios: [{ nombre: '', cargo: '' }]
 })
 
+// 1. Incluir 'responsable' en cada opción de opcionesEmision:
 const opcionesEmision = computed(() => {
-    const opciones = []
-    const user = authStore.user
-    if (!user) return opciones
+  const opciones = []
+  const user = authStore.user
+  if (!user) return opciones
 
-    // Nivel 3: Departamento (si pertenece a uno)
-    if (user.departamento) {
-        opciones.push({
-        label: user.departamento.nombre,
-        serie_area_id: user.area.id,
-        serie_departamento_id: user.departamento.id
-        })
-    }
-
-    // Nivel 2 (o Nivel 1 si es de Dirección): Área del usuario
-    if (user.area) {
-        opciones.push({
-        label: user.area.nombre,
-        serie_area_id: user.area.id,
-        serie_departamento_id: null
-        })
-    }
-
-    // Nivel 1: Dirección General (solo si el área del usuario NO es ya la Dirección)
-    if (user.direccion && user.area?.id !== user.direccion.id) {
-        opciones.push({
-        label: user.direccion.nombre,
-        serie_area_id: user.direccion.id,
-        serie_departamento_id: null
-        })
-    }
-
-    return opciones
+  if (user.departamento) {
+    opciones.push({
+      label: user.departamento.nombre,
+      serie_area_id: user.area.id,
+      serie_departamento_id: user.departamento.id,
+      responsable: user.departamento.responsable,
+      es_propio: true
+    })
+  }
+  if (user.area) {
+    opciones.push({
+      label: user.area.nombre,
+      serie_area_id: user.area.id,
+      serie_departamento_id: null,
+      responsable: user.area.responsable,
+      es_propio: !user.departamento
+    })
+  }
+  if (user.direccion && user.area?.id !== user.direccion.id) {
+    opciones.push({
+      label: user.direccion.nombre,
+      serie_area_id: user.direccion.id,
+      serie_departamento_id: null,
+      responsable: user.direccion.responsable,
+      es_propio: false
+    })
+  }
+  return opciones
 })
 
 // Al cargar opcionesEmision, selecciona la primera automáticamente
@@ -92,19 +94,71 @@ onMounted(async () => {
   }
 })
 
-const guardar = async () => {
-  error.value = null
+
+// 2. Autollenar remitente al seleccionar el área emisora
+const remitenteOriginal = ref({ nombre: '', cargo: '' })
+const mostrarModalResponsable = ref(false)
+
+watch(() => emision.value.serie_destino, (destino) => {
+  if (!destino) return
+  const resp = destino.responsable
+  const nombreCompleto = resp?.nombre?.trim().toUpperCase() || ''
+  const cargo = resp?.cargo?.trim().toUpperCase() || ''
+
+  documento.value.nombre_remitente = nombreCompleto
+  documento.value.cargo_remitente = cargo
+  remitenteOriginal.value = { nombre: nombreCompleto, cargo }
+}, { immediate: true })
+
+
+// 3. Validar cambio antes de enviar
+const intentarGuardar = () => {
+  const cambioNombre = documento.value.nombre_remitente.toUpperCase() !== remitenteOriginal.value.nombre
+  const cambioCargo = documento.value.cargo_remitente.toUpperCase() !== remitenteOriginal.value.cargo
+
+  // Solo pregunta si cambió el remitente y pertenece a su propia área/departamento
+  if (emision.value.serie_destino?.es_propio && (cambioNombre || cambioCargo)) {
+    mostrarModalResponsable.value = true
+    return
+  }
+
+  ejecutarGuardado(false)
+}
+
+const ejecutarGuardado = async (actualizarResponsable = false) => {
+  mostrarModalResponsable.value = false
   guardando.value = true
+  error.value = null
+
   try {
     const { data } = await api.post('/emision/', {
-        ...emision.value,
-        ...documento.value,
-        dependencia: 'IVEA', // Se asigna automáticamente al ser emitido por la institución
-        serie_area_id: emision.value.serie_destino?.serie_area_id,
-        serie_departamento_id: emision.value.serie_destino?.serie_departamento_id,
-        area_id: authStore.user?.area?.id || null,
-        departamento_id: authStore.user?.departamento?.id || null,
+      fecha_documento: emision.value.fecha_documento,
+      tipo_documento_id: emision.value.tipo_documento_id,
+      registro_multiple: emision.value.registro_multiple,
+      serie_area_id: emision.value.serie_destino?.serie_area_id,
+      serie_departamento_id: emision.value.serie_destino?.serie_departamento_id,
+      area_id: authStore.user?.area?.id || null,
+      departamento_id: authStore.user?.departamento?.id || null,
+      actualizar_responsable: actualizarResponsable,
+      ...documento.value,
+      dependencia: 'IVEA',
     })
+
+    // Si actualizó el responsable, sincronizamos también el store local en Pinia
+    if (actualizarResponsable) {
+      // Y al actualizar el store local en ejecutarGuardado(true):
+      const nuevoResp = {
+        nombre: documento.value.nombre_remitente.toUpperCase(),
+        cargo: documento.value.cargo_remitente.toUpperCase(),
+        activo: true
+      }
+      if (authStore.user?.departamento) {
+        authStore.user.departamento.responsable = nuevoResp
+      } else if (authStore.user?.area) {
+        authStore.user.area.responsable = nuevoResp
+      }
+      localStorage.setItem('user_data', JSON.stringify(authStore.user))
+    }
 
     notificacionStore.mostrarRegistroExitoso(data)
     router.push('/emision')
@@ -114,6 +168,7 @@ const guardar = async () => {
     guardando.value = false
   }
 }
+
 </script>
 
 <template>
@@ -131,7 +186,7 @@ const guardar = async () => {
       </BaseButton>
     </div>
 
-    <form @submit.prevent="guardar" class="bg-white border border-gray-200 rounded-xl shadow-xs divide-y divide-gray-200">
+    <form @submit.prevent="intentarGuardar" class="bg-white border border-gray-200 rounded-xl shadow-xs divide-y divide-gray-200">
       
       <!-- Sección A: Configuración de la Emisión -->
       <div class="p-6 bg-gray-50/70 space-y-4">
@@ -164,7 +219,6 @@ const guardar = async () => {
             </div>
         </div>
 
-
         <!-- Checkbox compacto con explicación en una línea -->
         <label class="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer pt-1">
           <input v-model="emision.registro_multiple" type="checkbox" class="rounded border-gray-300 text-rose-900 focus:ring-rose-900" />
@@ -195,4 +249,25 @@ const guardar = async () => {
 
     </form>
   </div>
+
+  <BaseModal
+    :show="mostrarModalResponsable"
+    title="Cambio de titular detectado"
+    maxWidth="max-w-md"
+    @close="mostrarModalResponsable = false"
+  >
+    <p class="text-sm text-gray-600 leading-relaxed">
+      Modificaste los datos del remitente a <strong class="text-gray-800 uppercase">{{ documento.nombre_remitente }}</strong>. 
+      ¿Deseas actualizar también al responsable predeterminado de tu área para futuros documentos?
+    </p>
+
+    <template #footer>
+      <BaseButton variant="secondary" @click="ejecutarGuardado(false)">
+        Solo en este oficio
+      </BaseButton>
+      <BaseButton variant="primary" @click="ejecutarGuardado(true)">
+        Sí, actualizar titular
+      </BaseButton>
+    </template>
+  </BaseModal>
 </template>

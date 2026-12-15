@@ -12,11 +12,10 @@ class EstadoDocumento(models.TextChoices):
 class Responsable(models.Model):
     nombre = models.CharField(max_length=150)
     cargo = models.CharField(max_length=150, null = True, blank=True)
-    titulo = models.CharField(max_length=150, null = True, blank=True)
     activo = models.BooleanField(default=True)
 
     def __str__(self):
-        return f"{self.titulo} {self.nombre} - {self.cargo}"
+        return f"{self.nombre} - {self.cargo}"
 
 class Area(models.Model):
     nombre = models.CharField(max_length=150)

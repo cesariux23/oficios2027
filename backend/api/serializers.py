@@ -1,18 +1,28 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import Departamento, Area
-from .models import Documento, TipoDocumento, Emision
+from .models import Documento, TipoDocumento, Emision, Responsable
 
 
-class DepartamentoSerializer(serializers.ModelSerializer):
+class ResponsableSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Departamento
-        fields = ['id', 'area_id', 'nombre', 'siglas', 'activo']
+        model = Responsable
+        fields = ['id', 'nombre', 'cargo', 'activo']
 
 class AreaSerializer(serializers.ModelSerializer):
+    responsable = ResponsableSerializer(read_only=True)
+
     class Meta:
         model = Area
-        fields = ['id', 'nombre', 'siglas', 'activo']
+        fields = ['id', 'nombre', 'siglas', 'activo', 'responsable']
+
+class DepartamentoSerializer(serializers.ModelSerializer):
+    responsable = ResponsableSerializer(read_only=True)
+
+    class Meta:
+        model = Departamento
+        fields = ['id', 'nombre', 'siglas', 'nivel', 'activo', 'responsable']
+
 
 class TipoDocumentoSerializer(serializers.ModelSerializer):
     class Meta:

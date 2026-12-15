@@ -37,8 +37,33 @@ const eliminarDestinatario = (index) => {
       />
     </div>
 
+    <!-- Remitente (Titular del área que firma) -->
+    <div class="space-y-2.5 pt-2 border-t border-gray-100">
+      <label class="block text-sm font-medium text-gray-700">
+        Remitente (Titular que firma) <span class="text-rose-700">*</span>
+      </label>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <input
+          v-model.trim="doc.nombre_remitente"
+          type="text"
+          required
+          placeholder="Título y nombre completo"
+          class="input uppercase placeholder:normal-case"
+        />
+
+        <input
+          v-model.trim="doc.cargo_remitente"
+          type="text"
+          required
+          placeholder="Cargo del remitente"
+          class="input uppercase placeholder:normal-case"
+        />
+      </div>
+    </div>
+
     <!-- Destinatarios (sin bordes ni banners pesados) -->
-    <div class="space-y-2.5">
+    <div class="space-y-2.5 pt-2 border-t border-gray-100">
       <div class="flex items-center justify-between">
         <label class="text-sm font-medium text-gray-700">
           Destinatarios <span class="text-rose-700">*</span>
