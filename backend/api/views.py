@@ -12,6 +12,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
 from .models import Emision, Responsable, Area, Departamento, Documento, TipoDocumento, SerieNumerica, NumeroDocumento
 from .serializers import EmisionSerializer, TipoDocumentoSerializer
+from .services import obtener_siguiente_folio, liberar_folio
 
 class TipoDocumentoListView(APIView):
     def get(self, request):
@@ -172,24 +173,12 @@ class EmisionView(APIView):
                 emisiones_creadas = []
 
                 for item in lotes:
-                    num_doc = NumeroDocumento.objects.select_for_update().filter(
-                        serie_numerica=serie,
-                        disponible=True
-                    ).order_by('id').first()
-
-                    if num_doc:
-                        num_doc.disponible = False
-                        num_doc.save(update_fields=['disponible'])
-                    else:
-                        serie.ultimo_folio += 1
-                        serie.save(update_fields=['ultimo_folio'])
-
-                        folio_formateado = f"{serie.prefijo}/{str(serie.ultimo_folio).zfill(4)}/{serie.anio}"
-                        num_doc = NumeroDocumento.objects.create(
-                            serie_numerica=serie,
-                            numero=folio_formateado,
-                            disponible=False
-                        )
+                    num_doc = obtener_siguiente_folio(
+                        area_id=serie_area_id,
+                        departamento_id=serie_depto_id,
+                        tipo_documento_id=tipo_doc_id,
+                        anio=anio_serie
+                    )
 
                     # Al crear cada Documento en el ciclo:
                     doc = Documento.objects.create(
@@ -277,10 +266,7 @@ class EmisionCancelarView(APIView):
             emision.fecha_cancelacion = timezone.now().date()
             emision.save(update_fields=['activo', 'fecha_cancelacion'])
 
-            # 3. Liberar el NumeroDocumento para que el próximo registro lo recicle
-            num_doc = emision.numero_documento
-            num_doc.disponible = True
-            num_doc.save(update_fields=['disponible'])
+            liberar_folio(emision.numero_documento)
 
         serializer = EmisionSerializer(emision)
         return Response(serializer.data, status=status.HTTP_200_OK)
