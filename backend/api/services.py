@@ -1,5 +1,5 @@
 # api/services.py
-from .models import SerieNumerica, NumeroDocumento, Area, Departamento, Responsable
+from .models import SerieNumerica, NumeroDocumento, Area, Departamento, Directorio, Responsable
 
 
 def obtener_siguiente_folio(area_id, departamento_id, tipo_documento_id, anio):
@@ -72,29 +72,29 @@ def liberar_folio(numero_documento):
 
 def actualizar_responsable_area(area_id, departamento_id, nombre, cargo):
     """
-    Desactiva al responsable anterior de un Área/Departamento, crea el nuevo titular
-    vigente y actualiza la referencia. Reutilizable en Emisión y Turnos.
+    Crea o recupera el contacto en Directorio y actualiza el titular vigente
+    del Área o Departamento en la tabla Responsable.
     """
     nombre_limpio = nombre.strip().upper()
     cargo_limpio = cargo.strip().upper()
     if not nombre_limpio:
         return None
 
-    target_obj = (
-        Departamento.objects.select_for_update().get(pk=departamento_id)
-        if departamento_id
-        else Area.objects.select_for_update().get(pk=area_id)
-    )
-
-    if target_obj.responsable:
-        target_obj.responsable.activo = False
-        target_obj.responsable.save(update_fields=['activo'])
-
-    nuevo_resp = Responsable.objects.create(
+    contacto, _ = Directorio.objects.get_or_create(
         nombre=nombre_limpio,
         cargo=cargo_limpio,
-        activo=True
+        dependencia='IVEA',
     )
-    target_obj.responsable = nuevo_resp
-    target_obj.save(update_fields=['responsable'])
-    return nuevo_resp
+
+    if departamento_id:
+        resp, _ = Responsable.objects.update_or_create(
+            departamento_id=departamento_id,
+            defaults={'directorio': contacto, 'area': None}
+        )
+    else:
+        resp, _ = Responsable.objects.update_or_create(
+            area_id=area_id,
+            defaults={'directorio': contacto, 'departamento': None}
+        )
+
+    return resp

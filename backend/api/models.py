@@ -9,18 +9,31 @@ class EstadoDocumento(models.TextChoices):
     EDITADO = "Editado"
     CANCELADO = "Cancelado"
 
-class Responsable(models.Model):
-    nombre = models.CharField(max_length=150)
-    cargo = models.CharField(max_length=150, null = True, blank=True)
-    activo = models.BooleanField(default=True)
+class Directorio(models.Model):
+    nombre = models.CharField(max_length=250)
+    cargo = models.CharField(max_length=250)
+    dependencia = models.CharField(max_length=150, blank=True, default='')
+
+    class Meta:
+        # Evita duplicados exactos en el directorio
+        unique_together = ('nombre', 'cargo')
 
     def __str__(self):
         return f"{self.nombre} - {self.cargo}"
 
+
+class Responsable(models.Model):
+    directorio = models.ForeignKey(Directorio, on_delete=models.PROTECT, related_name='titularidades', null=True, blank=True)
+    area = models.OneToOneField('Area', on_delete=models.CASCADE, null=True, blank=True, related_name='responsable_actual')
+    departamento = models.OneToOneField('Departamento', on_delete=models.CASCADE, null=True, blank=True, related_name='responsable_actual')
+    
+    def __str__(self):
+        adscripcion = self.departamento or self.area
+        return f"{self.directorio.nombre} ({adscripcion})"
+
 class Area(models.Model):
     nombre = models.CharField(max_length=150)
     siglas = models.CharField(max_length=20, unique=True)
-    responsable= models.ForeignKey(Responsable, on_delete=models.PROTECT, null = True, blank=True)
     activo = models.BooleanField(default=True)
 
     def __str__(self):
@@ -31,7 +44,6 @@ class Departamento(models.Model):
     siglas = models.CharField(max_length=20, unique=True)
     nivel =  models.CharField(max_length=20)
     area = models.ForeignKey(Area, on_delete=models.PROTECT, null= True)
-    responsable= models.ForeignKey(Responsable, on_delete=models.PROTECT, null = True, blank=True)
     activo = models.BooleanField(default=True)
 
     def __str__(self):
@@ -67,19 +79,28 @@ class NumeroDocumento(models.Model):
 
 
 class Documento(models.Model):
-    tipo_documento = models.ForeignKey(TipoDocumento, on_delete=models.PROTECT)
-    numero_documento = models.CharField(max_length=150)
+    ESTADOS = [
+        ('Registrado', 'Registrado'),
+        ('Editado', 'Editado'),
+        ('Cancelado', 'Cancelado'),
+    ]
+
+    numero_documento = models.CharField(max_length=100)
     fecha_documento = models.DateField()
-    dependencia = models.CharField(max_length=150, default='IVEA')
+    dependencia = models.CharField(max_length=150, blank=True, default='')
     asunto = models.CharField(max_length=250)
-    nombre_destinatario = models.CharField(max_length=250)
-    cargo_destinatario = models.CharField(max_length=250, null = True, blank = True)
+    
+    # Reemplaza nombre_destinatario y cargo_destinatario por JSONField
+    destinatarios = models.JSONField(default=list)
+    
     descripcion_breve = models.TextField()
-    nombre_remitente = models.CharField(max_length=250)
-    estado = EnumField(choices=EstadoDocumento.choices, default=EstadoDocumento.REGISTRADO)
-    cargo_remitente = models.CharField(max_length=250, null = True, blank = True)
+    nombre_remitente = models.CharField(max_length=250, blank=True, default='')
+    cargo_remitente = models.CharField(max_length=250, blank=True, default='')
+    estado = models.CharField(max_length=20, choices=ESTADOS, default='Registrado')
+    tipo_documento = models.ForeignKey('TipoDocumento', on_delete=models.PROTECT)
+
     def __str__(self):
-        return f"{self.id} - {self.tipo_documento} - {self.numero_documento} ({self.descripcion_breve[:50]})"
+        return f"{self.numero_documento} - {self.asunto}"
 
 class Emision(models.Model):
     numero_documento = models.ForeignKey(NumeroDocumento, on_delete=models.PROTECT, related_name='emisiones')
@@ -94,9 +115,34 @@ class Emision(models.Model):
     def __str__(self):
         return f"Emisión: {self.documento.numero_documento} ({self.documento.fecha_documento})"
 
+# turnos
+class Turno(models.Model):
+    ESTADOS_TURNO = [
+        ('Turnado', 'Turnado'),
+        ('En proceso', 'En proceso'),
+        ('Atendido', 'Atendido'),
+        ('Cancelado', 'Cancelado'),
+    ]
+
+    numero_documento = models.ForeignKey(NumeroDocumento, on_delete=models.PROTECT, related_name='turnos')
+    documento = models.OneToOneField(Documento, on_delete=models.PROTECT, related_name='turno')
+    
+    fecha_recepcion = models.DateTimeField()
+    indicacion = models.TextField(default='TOME LA ACCIÓN ADECUADA')
+    limite = models.DateField(null=True, blank=True)
+    urgente = models.BooleanField(default=False)
+    
+    estado_turno = models.CharField(max_length=20, choices=ESTADOS_TURNO, default='Turnado')
+    fecha_cancelacion = models.DateTimeField(null=True, blank=True)
+    usuario = models.ForeignKey(User, on_delete=models.PROTECT)
+    activo = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"Turno {self.numero_documento.numero} - {self.documento.numero_documento}"
+
+
 
 # Usuarios
-
 class Perfil(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='perfil')
     area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, blank=True, related_name='usuarios')

@@ -23,6 +23,11 @@ from api.views import (
     EmisionDetalleView,
     EmisionCancelarView,
     TipoDocumentoListView,
+    DirectorioSearchView,
+    DirectorioDeleteView,
+    TurnoView,
+    TurnoDetalleView,
+    TurnoCancelarView,
 )
 
 urlpatterns = [
@@ -33,4 +38,9 @@ urlpatterns = [
     path('api/emision/', EmisionView.as_view(), name='emision'),
     path('api/emision/<int:pk>/', EmisionDetalleView.as_view(), name='emision-detalle'),
     path('api/emision/<int:pk>/cancelar/', EmisionCancelarView.as_view(), name='emision-cancelar'),
+    path('api/directorio/', DirectorioSearchView.as_view(), name='directorio-search'),
+    path('api/directorio/<int:pk>/', DirectorioDeleteView.as_view(), name='directorio-delete'),
+    path('api/turnos/', TurnoView.as_view(), name='turnos'),
+    path('api/turnos/<int:pk>/', TurnoDetalleView.as_view(), name='turno-detalle'),
+    path('api/turnos/<int:pk>/cancelar/', TurnoCancelarView.as_view(), name='turno-cancelar'),
 ]

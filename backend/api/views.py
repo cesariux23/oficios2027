@@ -1,8 +1,7 @@
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Exists, OuterRef
 from django.shortcuts import get_object_or_404
-from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -10,9 +9,25 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
-from .models import Emision, Responsable, Area, Departamento, Documento, TipoDocumento, SerieNumerica, NumeroDocumento
-from .serializers import EmisionSerializer, TipoDocumentoSerializer
-from .services import obtener_siguiente_folio, liberar_folio
+from .models import (
+    Emision,
+    Responsable,
+    Area,
+    Departamento,
+    Documento,
+    TipoDocumento,
+    SerieNumerica,
+    NumeroDocumento,
+    Turno,
+    Responsable,
+    Directorio,
+)
+from .serializers import EmisionSerializer, TipoDocumentoSerializer, TurnoSerializer
+from .services import obtener_siguiente_folio, liberar_folio, actualizar_responsable_area
+
+# Constantes de Oficialía (Departamento de Archivo y Control Documental)
+OFICIALIA_AREA_ID = 1       # Ajusta al ID real del Área padre de DACD en tu BD
+OFICIALIA_DEPTO_ID = 1      # Ajusta al ID real del Departamento DACD en tu BD
 
 class TipoDocumentoListView(APIView):
     def get(self, request):
@@ -101,43 +116,43 @@ class EmisionView(APIView):
         serie_depto_id = data.get('serie_departamento_id') if 'serie_departamento_id' in data else emisor_depto_id
 
 
+        # Limpiar lista de destinatarios desde el request
+        destinatarios_limpios = [
+            {
+                'nombre': d['nombre'].strip().upper(),
+                'cargo': d['cargo'].strip().upper()
+            }
+            for d in destinatarios
+        ]
+
+        # Alimentar Directorio orgánicamente con cada destinatario nuevo
+        for d in destinatarios_limpios:
+            Directorio.objects.get_or_create(nombre=d['nombre'], cargo=d['cargo'])
+
         # Preparar lotes según checkbox múltiple
-        if registro_multiple:
-            lotes = [
-                {'nombre': d['nombre'].strip().upper(), 'cargo': d['cargo'].strip().upper()}
-                for d in destinatarios
-            ]
-        else:
-            lotes = [{
-                'nombre': ', '.join(d['nombre'].strip().upper() for d in destinatarios),
-                'cargo': ', '.join(d['cargo'].strip().upper() for d in destinatarios)
-            }]
+        lotes = [[d] for d in destinatarios_limpios] if registro_multiple else [destinatarios_limpios]
 
         descripcion_final = f"{descripcion}\nC.c.p. {ccp}".strip() if ccp else descripcion
 
         try:
             with transaction.atomic():
                 # Si el usuario confirmó actualizar al titular del área/departamento elegido en la serie:
-                if actualizar_resp and remitente_nombre:
-                    target_obj = (
-                        Departamento.objects.select_for_update().get(pk=serie_depto_id)
-                        if serie_depto_id
-                        else Area.objects.select_for_update().get(pk=serie_area_id)
-                    )
-
-                    # Desactivar el responsable anterior en el historial
-                    if target_obj.responsable:
-                        target_obj.responsable.activo = False
-                        target_obj.responsable.save(update_fields=['activo'])
-
-                    # Crear el nuevo titular vigente y enlazarlo
-                    nuevo_resp = Responsable.objects.create(
-                        nombre=remitente_nombre,
-                        cargo=remitente_cargo,
-                        activo=True
-                    )
-                    target_obj.responsable = nuevo_resp
-                    target_obj.save(update_fields=['responsable'])
+                if remitente_nombre:
+                    if actualizar_resp:
+                        # Crea el contacto en Directorio y actualiza el titular en Responsable
+                        actualizar_responsable_area(
+                            area_id=serie_area_id,
+                            departamento_id=serie_depto_id,
+                            nombre=remitente_nombre,
+                            cargo=remitente_cargo
+                        )
+                    else:
+                        # Solo lo guarda en el Directorio general para futuros autocompletados
+                        Directorio.objects.get_or_create(
+                            nombre=remitente_nombre,
+                            cargo=remitente_cargo,
+                            dependencia='IVEA', # pertenecen a la organización del ivea
+                        )
 
                 # Buscar o crear la SerieNumerica usando serie_area_id y serie_depto_id
                 filtro_serie = {
@@ -172,7 +187,7 @@ class EmisionView(APIView):
 
                 emisiones_creadas = []
 
-                for item in lotes:
+                for lista_dest in lotes:
                     num_doc = obtener_siguiente_folio(
                         area_id=serie_area_id,
                         departamento_id=serie_depto_id,
@@ -186,8 +201,7 @@ class EmisionView(APIView):
                         fecha_documento=fecha_doc,
                         dependencia='IVEA',
                         asunto=asunto,
-                        nombre_destinatario=item['nombre'],
-                        cargo_destinatario=item['cargo'],
+                        destinatarios=lista_dest,
                         descripcion_breve=descripcion_final,
                         nombre_remitente=remitente_nombre,
                         cargo_remitente=remitente_cargo,
@@ -231,14 +245,27 @@ class EmisionDetalleView(APIView):
         data = request.data
         doc.fecha_documento = data.get('fecha_documento', doc.fecha_documento)
         doc.asunto = data.get('asunto', doc.asunto).strip().upper()
-        doc.nombre_destinatario = data.get('nombre_destinatario', doc.nombre_destinatario).strip().upper()
-        doc.cargo_destinatario = data.get('cargo_destinatario', doc.cargo_destinatario).strip().upper()
         doc.descripcion_breve = data.get('descripcion_breve', doc.descripcion_breve).strip()
+
+        if 'destinatarios' in data and data['destinatarios']:
+            dest_limpios = [
+                {
+                    'nombre': d['nombre'].strip().upper(),
+                    'cargo': d['cargo'].strip().upper()
+                }
+                for d in data['destinatarios']
+                if d.get('nombre') and d.get('cargo')
+            ]
+            doc.destinatarios = dest_limpios
+            for d in dest_limpios:
+                Directorio.objects.get_or_create(nombre=d['nombre'], cargo=d['cargo'])
+
         doc.estado = 'Editado'
         doc.save()
 
         serializer = EmisionSerializer(emision)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
 
 
 class EmisionCancelarView(APIView):
@@ -274,3 +301,252 @@ class EmisionCancelarView(APIView):
 # Login 
 class CustomLoginView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+
+# Directorio
+class DirectorioSearchView(APIView):
+    # GET /api/directorio/?q=juan
+    def get(self, request):
+        q = request.query_params.get('q', '').strip()
+        if len(q) < 2:
+            return Response([], status=status.HTTP_200_OK)
+
+        # Anota dinámicamente si este contacto está vinculado a un Área o Departamento
+        es_titular_subquery = Responsable.objects.filter(directorio=OuterRef('pk'))
+
+        resultados = (
+            Directorio.objects
+            .annotate(es_responsable=Exists(es_titular_subquery))
+            .filter(Q(nombre__icontains=q) | Q(cargo__icontains=q))
+            .order_by('-es_responsable', 'nombre')[:8]
+        )
+
+        data = [
+            {
+                'id': item.id,
+                'nombre': item.nombre,
+                'cargo': item.cargo,
+                'dependencia': item.dependencia,
+                'es_responsable': item.es_responsable,
+            }
+            for item in resultados
+        ]
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class DirectorioDeleteView(APIView):
+    # DELETE /api/directorio/<int:pk>/
+    def delete(self, request, pk):
+        contacto = get_object_or_404(Directorio, pk=pk)
+
+        # Protege los contactos vinculados a la estructura organizacional
+        if Responsable.objects.filter(directorio=contacto).exists():
+            return Response(
+                {'error': 'No se puede eliminar un titular vinculado a un área o departamento.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        contacto.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+#Turnos
+class TurnoView(APIView):
+    # 1. LISTADO (GET /api/turnos/?mes=12&anio=2026)
+    def get(self, request):
+        mes = request.query_params.get('mes')
+        anio = request.query_params.get('anio')
+
+        if not mes or not anio:
+            return Response(
+                {'error': 'Los parámetros mes y anio son obligatorios.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        queryset = Turno.objects.select_related(
+            'documento',
+            'documento__tipo_documento',
+            'numero_documento'
+        ).filter(
+            fecha_recepcion__month=mes,
+            fecha_recepcion__year=anio
+        ).order_by('-activo', '-fecha_recepcion')
+
+        serializer = TurnoSerializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # 2. REGISTRAR TURNO (POST /api/turnos/)
+    def post(self, request):
+        data = request.data
+        tipo_doc_id = data.get('tipo_documento_id')
+        numero_doc_recibido = data.get('numero_documento', '').strip().upper()
+        fecha_doc = data.get('fecha_documento')
+        fecha_recepcion = data.get('fecha_recepcion') or timezone.now()
+        asunto = data.get('asunto', '').strip().upper()
+        dependencia = data.get('dependencia', '').strip().upper()
+        remitente_nombre = data.get('nombre_remitente', '').strip().upper()
+        remitente_cargo = data.get('cargo_remitente', '').strip().upper()
+        descripcion = data.get('descripcion_breve', '').strip()
+        indicacion = data.get('indicacion', 'TOME LA ACCIÓN ADECUADA').strip().upper()
+        limite = data.get('limite') or None
+        urgente = bool(data.get('urgente', False))
+        destinatarios = data.get('destinatarios', [])  # Lista [{ nombre, cargo }]
+
+        if not tipo_doc_id or not numero_doc_recibido or not fecha_doc or not asunto or not destinatarios:
+            return Response(
+                {'error': 'Faltan campos obligatorios para registrar el turno.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        tipo_turno = TipoDocumento.objects.filter(tipo__iexact='TURNO', activo=True).first()
+        if not tipo_turno:
+            return Response(
+                {'error': 'No se encontró el tipo de documento TURNO en el catálogo.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Concatenar destinatarios igual que en Emisión
+        nombres_dest = ', '.join(d['nombre'].strip().upper() for d in destinatarios)
+        cargos_dest = ', '.join(d['cargo'].strip().upper() for d in destinatarios)
+
+        anio_serie = int(str(fecha_recepcion)[:4])
+
+        try:
+            with transaction.atomic():
+                # 1. Obtener folio consecutivo interno de TURNO (ej. DACD/0801/2026)
+                num_doc = obtener_siguiente_folio(
+                    area_id=OFICIALIA_AREA_ID,
+                    departamento_id=OFICIALIA_DEPTO_ID,
+                    tipo_documento_id=tipo_turno.id,
+                    anio=anio_serie
+                )
+
+                # 2. Guardar datos del oficio recibido en Documento
+                doc = Documento.objects.create(
+                    numero_documento=numero_doc_recibido,
+                    fecha_documento=fecha_doc,
+                    dependencia=dependencia,
+                    asunto=asunto,
+                    nombre_destinatario=nombres_dest,
+                    cargo_destinatario=cargos_dest,
+                    descripcion_breve=descripcion,
+                    nombre_remitente=remitente_nombre,
+                    cargo_remitente=remitente_cargo,
+                    estado='Registrado',
+                    tipo_documento_id=tipo_doc_id
+                )
+
+                # 3. Guardar el Turno
+                turno = Turno.objects.create(
+                    numero_documento=num_doc,
+                    documento=doc,
+                    fecha_recepcion=fecha_recepcion,
+                    indicacion=indicacion,
+                    limite=limite,
+                    urgente=urgente,
+                    estado_turno='Turnado',
+                    usuario=request.user,
+                    activo=True
+                )
+
+                serializer = TurnoSerializer(turno)
+                return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        except Exception as e:
+            return Response(
+                {'error': f'Error al registrar el turno: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class TurnoDetalleView(APIView):
+    # OBTENER UN TURNO PARA VISTA PREVIA / EDICIÓN (GET /api/turnos/<int:pk>/)
+    def get(self, request, pk):
+        turno = get_object_or_404(
+            Turno.objects.select_related('documento', 'documento__tipo_documento', 'numero_documento'),
+            pk=pk
+        )
+        serializer = TurnoSerializer(turno)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # EDITAR TURNO Y DOCUMENTO ASOCIADO (PATCH /api/turnos/<int:pk>/)
+    def patch(self, request, pk):
+        turno = get_object_or_404(Turno.objects.select_related('documento'), pk=pk)
+
+        if not turno.activo or turno.estado_turno == 'Cancelado':
+            return Response(
+                {'error': 'No se puede editar un turno cancelado.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        data = request.data
+        with transaction.atomic():
+            # Actualizar datos del Documento
+            doc = turno.documento
+            if 'tipo_documento_id' in data:
+                doc.tipo_documento_id = data['tipo_documento_id']
+            if 'numero_documento' in data:
+                doc.numero_documento = data['numero_documento'].strip().upper()
+            if 'fecha_documento' in data:
+                doc.fecha_documento = data['fecha_documento']
+            if 'asunto' in data:
+                doc.asunto = data['asunto'].strip().upper()
+            if 'dependencia' in data:
+                doc.dependencia = data['dependencia'].strip().upper()
+            if 'nombre_remitente' in data:
+                doc.nombre_remitente = data['nombre_remitente'].strip().upper()
+            if 'cargo_remitente' in data:
+                doc.cargo_remitente = data['cargo_remitente'].strip().upper()
+            if 'descripcion_breve' in data:
+                doc.descripcion_breve = data['descripcion_breve'].strip()
+
+            if 'destinatarios' in data and data['destinatarios']:
+                doc.nombre_destinatario = ', '.join(d['nombre'].strip().upper() for d in data['destinatarios'])
+                doc.cargo_destinatario = ', '.join(d['cargo'].strip().upper() for d in data['destinatarios'])
+
+            doc.estado = 'Editado'
+            doc.save()
+
+            # Actualizar datos operativos del Turno
+            if 'fecha_recepcion' in data:
+                turno.fecha_recepcion = data['fecha_recepcion']
+            if 'indicacion' in data:
+                turno.indicacion = data['indicacion'].strip().upper()
+            if 'limite' in data:
+                turno.limite = data['limite'] or None
+            if 'urgente' in data:
+                turno.urgente = bool(data['urgente'])
+            if 'estado_turno' in data:
+                turno.estado_turno = data['estado_turno']
+
+            turno.save()
+
+        serializer = TurnoSerializer(turno)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class TurnoCancelarView(APIView):
+    # CANCELAR TURNO Y LIBERAR FOLIO (POST /api/turnos/<int:pk>/cancelar/)
+    def post(self, request, pk):
+        turno = get_object_or_404(
+            Turno.objects.select_related('documento', 'numero_documento'),
+            pk=pk
+        )
+
+        if not turno.activo or turno.estado_turno == 'Cancelado':
+            return Response(
+                {'error': 'Este turno ya se encuentra cancelado.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+            turno.activo = False
+            turno.estado_turno = 'Cancelado'
+            turno.fecha_cancelacion = timezone.now()
+            turno.save(update_fields=['activo', 'estado_turno', 'fecha_cancelacion'])
+
+            turno.documento.estado = 'Cancelado'
+            turno.documento.save(update_fields=['estado'])
+
+            liberar_folio(turno.numero_documento)
+
+        serializer = TurnoSerializer(turno)
+        return Response(serializer.data, status=status.HTTP_200_OK)

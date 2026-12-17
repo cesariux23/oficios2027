@@ -157,8 +157,10 @@ const emisionesFiltradas = computed(() => {
     return (
       doc.numero_documento?.toLowerCase().includes(q) ||
       doc.asunto?.toLowerCase().includes(q) ||
-      doc.nombre_destinatario?.toLowerCase().includes(q) ||
-      item.emisor_nombre?.toLowerCase().includes(q)
+      item.emisor_nombre?.toLowerCase().includes(q) ||
+      doc.destinatarios?.some(
+        d => d.nombre?.toLowerCase().includes(q) || d.cargo?.toLowerCase().includes(q)
+      )
     )
   })
 })
@@ -357,12 +359,18 @@ watch([mesSeleccionado, anioSeleccionado], () => {
                 {{ item.documento.asunto }}
               </td>
 
-              <td class="py-4 px-5 align-top w-96">
-                <div class="flex items-start gap-2">
-                  <User class="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
-                  <div>
-                    <div class="font-medium text-gray-800 uppercase">{{ item.documento.nombre_destinatario }}</div>
-                    <div class="text-xs text-gray-500 uppercase mt-0.5 leading-snug">{{ item.documento.cargo_destinatario }}</div>
+              <td class="py-3 px-4 align-top">
+                <div class="space-y-2">
+                  <div 
+                    v-for="(dest, idx) in item.documento.destinatarios" 
+                    :key="idx"
+                    class="flex items-start gap-2"
+                  >
+                    <User class="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                    <div>
+                      <div class="font-medium text-gray-800 uppercase leading-snug">{{ dest.nombre }}</div>
+                      <div class="text-xs text-gray-500 uppercase mt-0.5 leading-snug">{{ dest.cargo }}</div>
+                    </div>
                   </div>
                 </div>
               </td>

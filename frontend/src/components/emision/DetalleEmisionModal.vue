@@ -1,21 +1,19 @@
 <script setup>
 import { ref, watch } from 'vue'
 import api from '@/services/api'
+import { useNotificacionStore } from '@/stores/notificacion'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { Pencil, Ban, Save, X, AlertTriangle, Check } from 'lucide-vue-next'
-import { useNotificacionStore } from '@/stores/notificacion'
+import { Pencil, Ban, Save, X, AlertTriangle, Check, Plus, Trash2 } from 'lucide-vue-next'
 
-
-const notificacionStore = useNotificacionStore()
 const props = defineProps({
   show: Boolean,
   emision: { type: Object, default: null }
 })
 
 const emit = defineEmits(['close', 'actualizado'])
+const notificacionStore = useNotificacionStore()
 
-// Modos: 'ver' | 'editar' | 'confirmar_cancelacion'
 const modo = ref('ver')
 const procesando = ref(false)
 const error = ref(null)
@@ -23,12 +21,10 @@ const error = ref(null)
 const formEdit = ref({
   fecha_documento: '',
   asunto: '',
-  nombre_destinatario: '',
-  cargo_destinatario: '',
+  destinatarios: [],
   descripcion_breve: ''
 })
 
-// Sincronizar datos cada vez que se abre el modal con una emisión
 watch(() => props.emision, (nueva) => {
   if (nueva?.documento) {
     modo.value = 'ver'
@@ -36,12 +32,22 @@ watch(() => props.emision, (nueva) => {
     formEdit.value = {
       fecha_documento: nueva.documento.fecha_documento,
       asunto: nueva.documento.asunto,
-      nombre_destinatario: nueva.documento.nombre_destinatario,
-      cargo_destinatario: nueva.documento.cargo_destinatario,
+      // Clonamos el arreglo para no mutar la tabla antes de guardar
+      destinatarios: JSON.parse(JSON.stringify(nueva.documento.destinatarios || [])),
       descripcion_breve: nueva.documento.descripcion_breve,
     }
   }
 }, { immediate: true })
+
+const agregarDestinatarioEdit = () => {
+  formEdit.value.destinatarios.push({ nombre: '', cargo: '' })
+}
+
+const eliminarDestinatarioEdit = (idx) => {
+  if (formEdit.value.destinatarios.length > 1) {
+    formEdit.value.destinatarios.splice(idx, 1)
+  }
+}
 
 const guardarEdicion = async () => {
   procesando.value = true
@@ -50,7 +56,6 @@ const guardarEdicion = async () => {
     const { data } = await api.patch(`/emision/${props.emision.id}/`, formEdit.value)
     emit('actualizado', data)
     modo.value = 'ver'
-    notificacionStore.limpiar()
     notificacionStore.toast(`Oficio ${data.documento.numero_documento} actualizado correctamente.`)
   } catch (err) {
     error.value = err.response?.data?.error || 'No se pudieron guardar los cambios.'
@@ -64,7 +69,7 @@ const confirmarCancelacion = async () => {
   error.value = null
   try {
     const { data } = await api.post(`/emision/${props.emision.id}/cancelar/`)
-    notificacionStore.limpiar() // <-- Limpia el banner superior de registro
+    notificacionStore.limpiar()
     notificacionStore.toast(`Oficio ${data.documento.numero_documento} cancelado y folio liberado.`, 'info')
     emit('actualizado', data)
     emit('close')
@@ -75,6 +80,7 @@ const confirmarCancelacion = async () => {
   }
 }
 </script>
+
 
 <template>
   <BaseModal 
@@ -130,12 +136,16 @@ const confirmarCancelacion = async () => {
           <p class="font-medium text-gray-800 uppercase mt-0.5">{{ emision.documento.asunto }}</p>
         </div>
 
-        <!-- Destinatario y Remitente -->
+        <!-- EN MODO VER: Destinatarios y Remitente -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100">
-            <span class="text-xs text-gray-400 uppercase block">Destinatario</span>
-            <p class="font-semibold text-gray-800 uppercase mt-0.5">{{ emision.documento.nombre_destinatario }}</p>
-            <p class="text-xs text-gray-500 uppercase">{{ emision.documento.cargo_destinatario }}</p>
+          <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100 space-y-2.5">
+            <span class="text-xs text-gray-400 uppercase block">
+              {{ emision.documento.destinatarios?.length > 1 ? 'Destinatarios' : 'Destinatario' }}
+            </span>
+            <div v-for="(dest, idx) in emision.documento.destinatarios" :key="idx">
+              <p class="font-semibold text-gray-800 uppercase leading-snug">{{ dest.nombre }}</p>
+              <p class="text-xs text-gray-500 uppercase">{{ dest.cargo }}</p>
+            </div>
           </div>
 
           <div class="bg-gray-50 p-3.5 rounded-lg border border-gray-100">
@@ -170,14 +180,34 @@ const confirmarCancelacion = async () => {
           <input v-model.trim="formEdit.asunto" type="text" required class="input uppercase" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Destinatario</label>
-            <input v-model.trim="formEdit.nombre_destinatario" type="text" required class="input uppercase" />
+        <!-- EN MODO EDITAR: Lista dinámica de destinatarios -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-gray-600 uppercase">Destinatarios</label>
+            <button
+              type="button"
+              @click="agregarDestinatarioEdit"
+              class="inline-flex items-center gap-1 text-xs font-semibold text-rose-900 hover:text-rose-950 cursor-pointer"
+            >
+              <Plus class="w-3.5 h-3.5" /> Agregar
+            </button>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Cargo</label>
-            <input v-model.trim="formEdit.cargo_destinatario" type="text" required class="input uppercase" />
+
+          <div 
+            v-for="(dest, idx) in formEdit.destinatarios" 
+            :key="idx"
+            class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+          >
+            <input v-model.trim="dest.nombre" type="text" required placeholder="Nombre" class="input flex-1 uppercase" />
+            <input v-model.trim="dest.cargo" type="text" required placeholder="Cargo" class="input flex-1 uppercase" />
+            <button
+              v-if="formEdit.destinatarios.length > 1"
+              type="button"
+              @click="eliminarDestinatarioEdit(idx)"
+              class="p-2 text-gray-400 hover:text-red-700 rounded-lg cursor-pointer shrink-0"
+            >
+              <Trash2 class="w-4 h-4" />
+            </button>
           </div>
         </div>
 

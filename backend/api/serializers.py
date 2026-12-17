@@ -2,26 +2,42 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import Departamento, Area
 from .models import Documento, TipoDocumento, Emision, Responsable
-
-
-class ResponsableSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Responsable
-        fields = ['id', 'nombre', 'cargo', 'activo']
+from .models import Turno
 
 class AreaSerializer(serializers.ModelSerializer):
-    responsable = ResponsableSerializer(read_only=True)
+    responsable = serializers.SerializerMethodField()
 
     class Meta:
         model = Area
         fields = ['id', 'nombre', 'siglas', 'activo', 'responsable']
 
+    def get_responsable(self, obj):
+        resp = getattr(obj, 'responsable_actual', None)
+        if resp and resp.directorio:
+            return {
+                'id': resp.directorio.id,
+                'nombre': resp.directorio.nombre,
+                'cargo': resp.directorio.cargo,
+            }
+        return None
+
+
 class DepartamentoSerializer(serializers.ModelSerializer):
-    responsable = ResponsableSerializer(read_only=True)
+    responsable = serializers.SerializerMethodField()
 
     class Meta:
         model = Departamento
         fields = ['id', 'nombre', 'siglas', 'nivel', 'activo', 'responsable']
+
+    def get_responsable(self, obj):
+        resp = getattr(obj, 'responsable_actual', None)
+        if resp and resp.directorio:
+            return {
+                'id': resp.directorio.id,
+                'nombre': resp.directorio.nombre,
+                'cargo': resp.directorio.cargo,
+            }
+        return None
 
 
 class TipoDocumentoSerializer(serializers.ModelSerializer):
@@ -40,8 +56,7 @@ class DocumentoDetalleSerializer(serializers.ModelSerializer):
             'fecha_documento',
             'dependencia',
             'asunto',
-            'nombre_destinatario',
-            'cargo_destinatario',
+            'destinatarios',
             'descripcion_breve',
             'nombre_remitente',
             'cargo_remitente',
@@ -102,3 +117,22 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'direccion': direccion_data,
         }
         return data
+
+class TurnoSerializer(serializers.ModelSerializer):
+    documento = DocumentoDetalleSerializer(read_only=True)
+    folio_turno = serializers.CharField(source='numero_documento.numero', read_only=True)
+
+    class Meta:
+        model = Turno
+        fields = [
+            'id',
+            'folio_turno',
+            'fecha_recepcion',
+            'indicacion',
+            'limite',
+            'urgente',
+            'estado_turno',
+            'fecha_cancelacion',
+            'activo',
+            'documento',
+        ]

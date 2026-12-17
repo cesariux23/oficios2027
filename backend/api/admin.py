@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Responsable, Area, Departamento, Emision, TipoDocumento, SerieNumerica, NumeroDocumento, Documento
+from .models import Responsable, Area, Departamento, Emision, TipoDocumento, SerieNumerica, NumeroDocumento, Documento, Directorio
 from .models import Responsable
 
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -19,6 +19,7 @@ admin.site.register(User, UserAdmin)
 
 
 admin.site.register(Responsable)
+admin.site.register(Directorio)
 admin.site.register(Area)
 admin.site.register(Departamento)
 admin.site.register(TipoDocumento)
