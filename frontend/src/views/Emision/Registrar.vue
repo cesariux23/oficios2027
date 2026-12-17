@@ -18,6 +18,7 @@ const emision = ref({
   fecha_documento: new Date().toISOString().split('T')[0],
   serie_destino: null,
   tipo_documento_id: '',
+  elaboro: authStore.user?.nombre_completo || authStore.user?.username || '',
   registro_multiple: false,
 })
 
@@ -142,6 +143,7 @@ const ejecutarGuardado = async (actualizarResponsable = false) => {
       actualizar_responsable: actualizarResponsable,
       ...documento.value,
       dependencia: 'IVEA',
+      elaboro: emision.value.elaboro,
     })
 
     // Si actualizó el responsable, sincronizamos también el store local en Pinia
@@ -232,8 +234,22 @@ const ejecutarGuardado = async (actualizarResponsable = false) => {
       </div>
 
       <!-- Sección B: Componente Reutilizable de Documento -->
-      <div class="p-6">
-        <DocumentoForm v-model="documento" :elaboro="elaboro" />
+      <div class="p-6 space-y-5">
+        <DocumentoForm v-model="documento" />
+
+        <!-- Elaboró -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            Elaborado por
+          </label>
+          <input
+            v-model.trim="emision.elaboro"
+            type="text"
+            maxlength="250"
+            placeholder="Iniciales o nombre de la persona que elaboró el documento"
+            class="input uppercase placeholder:normal-case"
+          />
+        </div>
       </div>
 
       <!-- Pie de acciones -->

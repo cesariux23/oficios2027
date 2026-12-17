@@ -83,7 +83,7 @@ class EmisionView(APIView):
         fecha_doc = data.get('fecha_documento')
         asunto = data.get('asunto', '').upper()
         descripcion = data.get('descripcion_breve', '')
-        ccp = data.get('ccp', '')
+        elaboro = data.get('elaboro', '').strip().upper()
         registro_multiple = data.get('registro_multiple', False)
         destinatarios = data.get('destinatarios', [])
         
@@ -120,19 +120,22 @@ class EmisionView(APIView):
         destinatarios_limpios = [
             {
                 'nombre': d['nombre'].strip().upper(),
-                'cargo': d['cargo'].strip().upper()
+                'cargo': d.get('cargo', '').strip().upper(),
+                'dependencia': d.get('dependencia', '').strip().upper() or None,
             }
             for d in destinatarios
+            if d.get('nombre', '').strip()
         ]
 
-        # Alimentar Directorio orgánicamente con cada destinatario nuevo
         for d in destinatarios_limpios:
-            Directorio.objects.get_or_create(nombre=d['nombre'], cargo=d['cargo'])
+            Directorio.objects.get_or_create(
+                nombre=d['nombre'],
+                cargo=d['cargo'],
+                defaults={'dependencia': d['dependencia']}
+            )
 
         # Preparar lotes según checkbox múltiple
         lotes = [[d] for d in destinatarios_limpios] if registro_multiple else [destinatarios_limpios]
-
-        descripcion_final = f"{descripcion}\nC.c.p. {ccp}".strip() if ccp else descripcion
 
         try:
             with transaction.atomic():
@@ -202,11 +205,11 @@ class EmisionView(APIView):
                         dependencia='IVEA',
                         asunto=asunto,
                         destinatarios=lista_dest,
-                        descripcion_breve=descripcion_final,
+                        descripcion_breve=descripcion,
                         nombre_remitente=remitente_nombre,
                         cargo_remitente=remitente_cargo,
                         estado='Registrado',
-                        tipo_documento_id=tipo_doc_id
+                        tipo_documento_id=tipo_doc_id,
                     )
 
                     # Guardamos siempre emisor_area_id y emisor_depto_id (quién realmente lo emitió)
@@ -216,7 +219,8 @@ class EmisionView(APIView):
                         area_id=emisor_area_id,
                         departamento_id=emisor_depto_id,
                         usuario=request.user,
-                        activo=True
+                        activo=True,
+                        elaboro = elaboro,
                     )
                     emisiones_creadas.append(emision)
 
@@ -243,30 +247,43 @@ class EmisionDetalleView(APIView):
             )
 
         data = request.data
-        doc.fecha_documento = data.get('fecha_documento', doc.fecha_documento)
-        doc.asunto = data.get('asunto', doc.asunto).strip().upper()
-        doc.descripcion_breve = data.get('descripcion_breve', doc.descripcion_breve).strip()
 
-        if 'destinatarios' in data and data['destinatarios']:
-            dest_limpios = [
-                {
-                    'nombre': d['nombre'].strip().upper(),
-                    'cargo': d['cargo'].strip().upper()
-                }
-                for d in data['destinatarios']
-                if d.get('nombre') and d.get('cargo')
-            ]
-            doc.destinatarios = dest_limpios
-            for d in dest_limpios:
-                Directorio.objects.get_or_create(nombre=d['nombre'], cargo=d['cargo'])
+        with transaction.atomic():
+            # 1. Actualizar campos propios de Emision (si se envió 'elaboro')
+            if 'elaboro' in data:
+                emision.elaboro = data['elaboro'].strip().upper()
+                emision.save(update_fields=['elaboro'])
 
-        doc.estado = 'Editado'
-        doc.save()
+            # 2. Actualizar campos del Documento
+            doc.fecha_documento = data.get('fecha_documento', doc.fecha_documento)
+            doc.asunto = data.get('asunto', doc.asunto).strip().upper()
+            doc.descripcion_breve = data.get('descripcion_breve', doc.descripcion_breve).strip()
+
+            if 'destinatarios' in data and data['destinatarios']:
+                dest_limpios = [
+                    {
+                        'nombre': d['nombre'].strip().upper(),
+                        'cargo': d.get('cargo', '').strip().upper(),
+                        'dependencia': d.get('dependencia', '').strip().upper() or None,
+                    }
+                    for d in data['destinatarios']
+                    if d.get('nombre', '').strip()
+                ]
+                doc.destinatarios = dest_limpios
+
+                # Alimentar el Directorio con los contactos editados o agregados
+                for d in dest_limpios:
+                    Directorio.objects.get_or_create(
+                        nombre=d['nombre'],
+                        cargo=d['cargo'],
+                        defaults={'dependencia': d['dependencia']}
+                    )
+
+            doc.estado = 'Editado'
+            doc.save()
 
         serializer = EmisionSerializer(emision)
         return Response(serializer.data, status=status.HTTP_200_OK)
-
-
 
 class EmisionCancelarView(APIView):
     # CANCELAR EMISIÓN Y LIBERAR FOLIO (POST /api/emision/<int:pk>/cancelar/)
@@ -316,7 +333,7 @@ class DirectorioSearchView(APIView):
         resultados = (
             Directorio.objects
             .annotate(es_responsable=Exists(es_titular_subquery))
-            .filter(Q(nombre__icontains=q) | Q(cargo__icontains=q))
+            .filter(nombre__icontains=q)
             .order_by('-es_responsable', 'nombre')[:8]
         )
 

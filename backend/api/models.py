@@ -11,11 +11,10 @@ class EstadoDocumento(models.TextChoices):
 
 class Directorio(models.Model):
     nombre = models.CharField(max_length=250)
-    cargo = models.CharField(max_length=250)
-    dependencia = models.CharField(max_length=150, blank=True, default='')
+    cargo = models.CharField(max_length=250, blank=True, default='')
+    dependencia = models.CharField(max_length=150, null=True, blank=True)
 
     class Meta:
-        # Evita duplicados exactos en el directorio
         unique_together = ('nombre', 'cargo')
 
     def __str__(self):
@@ -107,10 +106,11 @@ class Emision(models.Model):
     documento = models.OneToOneField(Documento, on_delete=models.PROTECT, related_name='emision')
     area = models.ForeignKey(Area, on_delete=models.PROTECT, default=1)
     departamento = models.ForeignKey(Departamento, on_delete=models.PROTECT, null=True, blank=True)
+    elaboro = models.CharField(max_length=250, blank=True, default='')
     usuario = models.ForeignKey(User, on_delete=models.PROTECT)
+    activo = models.BooleanField(default=True)
     fecha_asignacion = models.DateTimeField(auto_now_add=True)
     fecha_cancelacion = models.DateField(null=True, blank=True)
-    activo = models.BooleanField(default=True)
 
     def __str__(self):
         return f"Emisión: {self.documento.numero_documento} ({self.documento.fecha_documento})"

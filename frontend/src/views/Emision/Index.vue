@@ -369,7 +369,7 @@ watch([mesSeleccionado, anioSeleccionado], () => {
                     <User class="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
                     <div>
                       <div class="font-medium text-gray-800 uppercase leading-snug">{{ dest.nombre }}</div>
-                      <div class="text-xs text-gray-500 uppercase mt-0.5 leading-snug">{{ dest.cargo }}</div>
+                      <div class="text-xs text-gray-500 uppercase mt-0.5 leading-snug">{{ dest.cargo }} <span v-if="dest.dependencia">• {{ dest.dependencia }}</span></div>
                     </div>
                   </div>
                 </div>

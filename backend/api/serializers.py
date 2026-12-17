@@ -80,6 +80,7 @@ class EmisionSerializer(serializers.ModelSerializer):
             'departamento_id',
             'emisor_nombre',
             'documento',
+            'elaboro',
         ]
 
     def get_emisor_nombre(self, obj):
