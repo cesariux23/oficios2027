@@ -4,6 +4,10 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import ToastContainer from '@/components/ui/ToastContainer.vue'
 import { Send, GitPullRequestArrow, Inbox, Package, Search, UserCircle2, LogOut } from 'lucide-vue-next'
+import { ref } from 'vue'
+
+import PerfilModal from '@/components/ui/PerfilModal.vue'
+const mostrarModalPerfil = ref(false)
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -82,12 +86,17 @@ const cerrarSesion = () => {
 
         <!-- Derecha: Usuario + Acciones -->
         <div class="flex items-center gap-3 text-sm">
-          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-800/60 text-white/95">
+          <button
+            type="button"
+            @click="mostrarModalPerfil = true"
+            title="Editar mi perfil y contraseña"
+            class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-800 border border-rose-800/60 text-white/95 transition-colors cursor-pointer"
+          >
             <UserCircle2 class="w-4 h-4 text-amber-300 shrink-0" />
             <span class="font-medium text-xs uppercase tracking-wide">
-              {{ authStore.user?.username }}
+              {{ authStore.user?.first_name || authStore.user?.nombre_completo || authStore.user?.username }}
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -120,4 +129,5 @@ const cerrarSesion = () => {
   </div>
 
   <ToastContainer />
+  <PerfilModal :show="mostrarModalPerfil" @close="mostrarModalPerfil = false" />
 </template>

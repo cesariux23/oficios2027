@@ -112,7 +112,9 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         data['user'] = {
             'id': self.user.id,
             'username': self.user.username,
-            'nombre': self.user.first_name.strip() or self.user.username,
+            'first_name': self.user.first_name,
+            'last_name': self.user.last_name,
+            'nombre': self.user.first_name,
             'nombre_completo': f"{self.user.first_name} {self.user.last_name}".strip() or self.user.username,
             'area': area,
             'departamento': depto,

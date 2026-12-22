@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework import viewsets
+from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
 from .serializers import PaqueteSerializer
@@ -650,3 +651,44 @@ class EstructuraOrganizacionalView(APIView):
                 })
 
         return Response(resultado, status=status.HTTP_200_OK)
+
+class PerfilUsuarioView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    # ACTUALIZAR NOMBRE Y/O CONTRASEÑA (PATCH /api/auth/perfil/)
+    def patch(self, request):
+        user = request.user
+        data = request.data
+
+        # 1. Actualizar nombre y apellidos
+        if 'first_name' in data:
+            user.first_name = data['first_name'].strip().upper()
+        if 'last_name' in data:
+            user.last_name = data['last_name'].strip().upper()
+
+        # 2. Cambio de contraseña (opcional: solo si envían password_nueva)
+        password_nueva = data.get('password_nueva', '').strip()
+        if password_nueva:
+            password_actual = data.get('password_actual', '')
+            if not user.check_password(password_actual):
+                return Response(
+                    {'error': 'La contraseña actual es incorrecta.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if len(password_nueva) < 6:
+                return Response(
+                    {'error': 'La nueva contraseña debe tener al menos 6 caracteres.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            user.set_password(password_nueva)
+
+        user.save()
+
+        nombre_completo = f"{user.first_name} {user.last_name}".strip() or user.username
+        return Response({
+            'id': user.id,
+            'username': user.username,
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'nombre_completo': nombre_completo,
+        }, status=status.HTTP_200_OK)

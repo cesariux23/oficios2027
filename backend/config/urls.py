@@ -32,6 +32,7 @@ from api.views import (
     PaqueteDetalleView,
     PaqueteMarcarImpresosView,
     EstructuraOrganizacionalView,
+    PerfilUsuarioView,
 )
 
 urlpatterns = [
@@ -51,4 +52,5 @@ urlpatterns = [
     path('api/paquetes/<int:pk>/', PaqueteDetalleView.as_view(), name='paquete-detalle'),
     path('api/paquetes/marcar-impresos/', PaqueteMarcarImpresosView.as_view(), name='paquetes-marcar-impresos'),
     path('api/estructura-organizacional/', EstructuraOrganizacionalView.as_view(), name='estructura-organizacional'),
+    path('api/auth/perfil/', PerfilUsuarioView.as_view(), name='auth-perfil'),
 ]
