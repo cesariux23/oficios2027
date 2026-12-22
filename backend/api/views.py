@@ -23,7 +23,7 @@ from .models import (
     Directorio,
 )
 from .serializers import EmisionSerializer, TipoDocumentoSerializer, TurnoSerializer
-from .services import obtener_siguiente_folio, liberar_folio, actualizar_responsable_area
+from .services import obtener_siguiente_folio, liberar_folio, actualizar_responsable_area, limpiar_y_registrar_destinatarios
 
 # Constantes de Oficialía (Departamento de Archivo y Control Documental)
 OFICIALIA_AREA_ID = 1       # Ajusta al ID real del Área padre de DACD en tu BD
@@ -117,22 +117,7 @@ class EmisionView(APIView):
 
 
         # Limpiar lista de destinatarios desde el request
-        destinatarios_limpios = [
-            {
-                'nombre': d['nombre'].strip().upper(),
-                'cargo': d.get('cargo', '').strip().upper(),
-                'dependencia': d.get('dependencia', '').strip().upper() or None,
-            }
-            for d in destinatarios
-            if d.get('nombre', '').strip()
-        ]
-
-        for d in destinatarios_limpios:
-            Directorio.objects.get_or_create(
-                nombre=d['nombre'],
-                cargo=d['cargo'],
-                defaults={'dependencia': d['dependencia']}
-            )
+        destinatarios_limpios = limpiar_y_registrar_destinatarios(destinatarios)
 
         # Preparar lotes según checkbox múltiple
         lotes = [[d] for d in destinatarios_limpios] if registro_multiple else [destinatarios_limpios]
@@ -260,24 +245,8 @@ class EmisionDetalleView(APIView):
             doc.descripcion_breve = data.get('descripcion_breve', doc.descripcion_breve).strip()
 
             if 'destinatarios' in data and data['destinatarios']:
-                dest_limpios = [
-                    {
-                        'nombre': d['nombre'].strip().upper(),
-                        'cargo': d.get('cargo', '').strip().upper(),
-                        'dependencia': d.get('dependencia', '').strip().upper() or None,
-                    }
-                    for d in data['destinatarios']
-                    if d.get('nombre', '').strip()
-                ]
-                doc.destinatarios = dest_limpios
-
-                # Alimentar el Directorio con los contactos editados o agregados
-                for d in dest_limpios:
-                    Directorio.objects.get_or_create(
-                        nombre=d['nombre'],
-                        cargo=d['cargo'],
-                        defaults={'dependencia': d['dependencia']}
-                    )
+                
+                doc.destinatarios = limpiar_y_registrar_destinatarios(data['destinatarios'])
 
             doc.estado = 'Editado'
             doc.save()
@@ -420,9 +389,8 @@ class TurnoView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Concatenar destinatarios igual que en Emisión
-        nombres_dest = ', '.join(d['nombre'].strip().upper() for d in destinatarios)
-        cargos_dest = ', '.join(d['cargo'].strip().upper() for d in destinatarios)
+        # 1. Limpiar lista de destinatarios turnados
+        dest_limpios = limpiar_y_registrar_destinatarios(destinatarios)
 
         anio_serie = int(str(fecha_recepcion)[:4])
 
@@ -442,8 +410,7 @@ class TurnoView(APIView):
                     fecha_documento=fecha_doc,
                     dependencia=dependencia,
                     asunto=asunto,
-                    nombre_destinatario=nombres_dest,
-                    cargo_destinatario=cargos_dest,
+                    destinatarios=dest_limpios,
                     descripcion_breve=descripcion,
                     nombre_remitente=remitente_nombre,
                     cargo_remitente=remitente_cargo,
@@ -459,7 +426,6 @@ class TurnoView(APIView):
                     indicacion=indicacion,
                     limite=limite,
                     urgente=urgente,
-                    estado_turno='Turnado',
                     usuario=request.user,
                     activo=True
                 )
@@ -473,9 +439,7 @@ class TurnoView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
-
 class TurnoDetalleView(APIView):
-    # OBTENER UN TURNO PARA VISTA PREVIA / EDICIÓN (GET /api/turnos/<int:pk>/)
     def get(self, request, pk):
         turno = get_object_or_404(
             Turno.objects.select_related('documento', 'documento__tipo_documento', 'numero_documento'),
@@ -484,11 +448,10 @@ class TurnoDetalleView(APIView):
         serializer = TurnoSerializer(turno)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    # EDITAR TURNO Y DOCUMENTO ASOCIADO (PATCH /api/turnos/<int:pk>/)
     def patch(self, request, pk):
         turno = get_object_or_404(Turno.objects.select_related('documento'), pk=pk)
 
-        if not turno.activo or turno.estado_turno == 'Cancelado':
+        if not turno.activo:
             return Response(
                 {'error': 'No se puede editar un turno cancelado.'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -496,7 +459,6 @@ class TurnoDetalleView(APIView):
 
         data = request.data
         with transaction.atomic():
-            # Actualizar datos del Documento
             doc = turno.documento
             if 'tipo_documento_id' in data:
                 doc.tipo_documento_id = data['tipo_documento_id']
@@ -515,14 +477,19 @@ class TurnoDetalleView(APIView):
             if 'descripcion_breve' in data:
                 doc.descripcion_breve = data['descripcion_breve'].strip()
 
-            if 'destinatarios' in data and data['destinatarios']:
-                doc.nombre_destinatario = ', '.join(d['nombre'].strip().upper() for d in data['destinatarios'])
-                doc.cargo_destinatario = ', '.join(d['cargo'].strip().upper() for d in data['destinatarios'])
+            # Usamos el helper centralizado para limpiar y guardar el arreglo JSON
+            if 'destinatarios' in data:
+                dest_limpios = limpiar_y_registrar_destinatarios(data['destinatarios'])
+                if not dest_limpios:
+                    return Response(
+                        {'error': 'Debes capturar al menos un destinatario válido.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                doc.destinatarios = dest_limpios
 
             doc.estado = 'Editado'
             doc.save()
 
-            # Actualizar datos operativos del Turno
             if 'fecha_recepcion' in data:
                 turno.fecha_recepcion = data['fecha_recepcion']
             if 'indicacion' in data:
@@ -531,8 +498,6 @@ class TurnoDetalleView(APIView):
                 turno.limite = data['limite'] or None
             if 'urgente' in data:
                 turno.urgente = bool(data['urgente'])
-            if 'estado_turno' in data:
-                turno.estado_turno = data['estado_turno']
 
             turno.save()
 
@@ -548,17 +513,10 @@ class TurnoCancelarView(APIView):
             pk=pk
         )
 
-        if not turno.activo or turno.estado_turno == 'Cancelado':
-            return Response(
-                {'error': 'Este turno ya se encuentra cancelado.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         with transaction.atomic():
             turno.activo = False
-            turno.estado_turno = 'Cancelado'
             turno.fecha_cancelacion = timezone.now()
-            turno.save(update_fields=['activo', 'estado_turno', 'fecha_cancelacion'])
+            turno.save(update_fields=['activo', 'fecha_cancelacion'])
 
             turno.documento.estado = 'Cancelado'
             turno.documento.save(update_fields=['estado'])

@@ -27,6 +27,31 @@ const routes = [
         meta: { requiresAuth: true },
         component: () => import('../views/BusquedaView.vue'),
       },
+      // turnos
+      {
+        path: 'turnos',
+        name: 'turnos',
+        meta: { soloOficialia: true },
+        component: () => import('@/views/Turnos/Index.vue')
+      },
+      {
+        path: 'turnos/registrar',
+        name: 'turnos-registrar',
+        meta: { soloOficialia: true },
+        component: () => import('@/views/Turnos/Form.vue')
+      },
+      {
+        path: 'turnos/:id/editar',
+        name: 'turnos-editar',
+        meta: { soloOficialia: true },
+        component: () => import('@/views/Turnos/Form.vue')
+      },
+      {
+        path: 'turnos/:id/imprimir',
+        name: 'turnos-imprimir',
+        meta: { soloOficialia: true },
+        component: () => import('@/views/Turnos/Imprimir.vue')
+      }
     ],
   },
   {

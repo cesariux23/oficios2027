@@ -23,10 +23,10 @@ const menuItems = ref([
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-gray-50/50 text-gray-800 text-base">
+  <div class="min-h-screen flex flex-col bg-gray-50 text-gray-800 print:min-h-0 print:block">
     
     <!-- Barra Superior Única (Logo + Título + Navegación + Usuario) -->
-    <header class="bg-rose-900 text-white px-6 sticky top-0 z-10 h-14">
+    <header class="bg-rose-900 text-white px-6 sticky top-0 z-10 h-14 print:hidden">
       <div class="max-w-7xl mx-auto flex justify-between items-center h-full">
         
         <!-- Izquierda: Identidad compacta + Menú -->
@@ -67,14 +67,14 @@ const menuItems = ref([
     </header>
 
     <!-- Área de Trabajo (Gana mucho más espacio vertical) -->
-    <main class="flex-1 px-6 py-6">
+    <main class="flex-1 px-6 py-6 print:bg-white print:p-0">
       <div class="max-w-7xl mx-auto">
         <RouterView />
       </div>
     </main>
 
     <!-- Footer minimalista en una sola línea -->
-    <footer class="bg-gray-100 border-t border-gray-200 px-6 py-2 text-xs text-gray-400">
+    <footer class="bg-gray-100 border-t border-gray-200 px-6 py-2 text-xs text-gray-400 print:hidden">
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
         <p><b>Developed by:</b> IVEA • Tecnologías de la Información</p>
         <p>@cesariux23 • v2027.01</p>

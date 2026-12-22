@@ -98,3 +98,35 @@ def actualizar_responsable_area(area_id, departamento_id, nombre, cargo):
         )
 
     return resp
+
+def limpiar_y_registrar_destinatarios(destinatarios_raw, registrar_en_directorio=True):
+    """
+    Limpia la lista de destinatarios recibida desde Vue (solo 'nombre' es obligatorio),
+    normaliza a mayúsculas y opcionalmente alimenta el Directorio sin duplicados.
+    """
+    if not destinatarios_raw or not isinstance(destinatarios_raw, list):
+        return []
+
+    dest_limpios = []
+    for d in destinatarios_raw:
+        nombre = str(d.get('nombre', '')).strip().upper()
+        if not nombre:
+            continue
+
+        cargo = str(d.get('cargo', '')).strip().upper()
+        dependencia = str(d.get('dependencia', '')).strip().upper() or None
+
+        dest_limpios.append({
+            'nombre': nombre,
+            'cargo': cargo,
+            'dependencia': dependencia,
+        })
+
+        if registrar_en_directorio:
+            Directorio.objects.get_or_create(
+                nombre=nombre,
+                cargo=cargo,
+                defaults={'dependencia': dependencia}
+            )
+
+    return dest_limpios

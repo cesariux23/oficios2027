@@ -132,7 +132,6 @@ class TurnoSerializer(serializers.ModelSerializer):
             'indicacion',
             'limite',
             'urgente',
-            'estado_turno',
             'fecha_cancelacion',
             'activo',
             'documento',

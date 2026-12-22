@@ -117,13 +117,6 @@ class Emision(models.Model):
 
 # turnos
 class Turno(models.Model):
-    ESTADOS_TURNO = [
-        ('Turnado', 'Turnado'),
-        ('En proceso', 'En proceso'),
-        ('Atendido', 'Atendido'),
-        ('Cancelado', 'Cancelado'),
-    ]
-
     numero_documento = models.ForeignKey(NumeroDocumento, on_delete=models.PROTECT, related_name='turnos')
     documento = models.OneToOneField(Documento, on_delete=models.PROTECT, related_name='turno')
     
@@ -132,13 +125,13 @@ class Turno(models.Model):
     limite = models.DateField(null=True, blank=True)
     urgente = models.BooleanField(default=False)
     
-    estado_turno = models.CharField(max_length=20, choices=ESTADOS_TURNO, default='Turnado')
     fecha_cancelacion = models.DateTimeField(null=True, blank=True)
     usuario = models.ForeignKey(User, on_delete=models.PROTECT)
     activo = models.BooleanField(default=True)
 
     def __str__(self):
         return f"Turno {self.numero_documento.numero} - {self.documento.numero_documento}"
+
 
 
 

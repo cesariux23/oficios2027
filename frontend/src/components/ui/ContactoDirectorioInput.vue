@@ -11,7 +11,9 @@ const props = defineProps({
   placeholderCargo: { type: String, default: 'Cargo o puesto' },
   placeholderDependencia: { type: String, default: 'Dependencia (opcional)' },
   required: { type: Boolean, default: true },
-  mostrarEliminarFila: { type: Boolean, default: false }
+  mostrarEliminarFila: { type: Boolean, default: false },
+  ocultarDependencia: { type: Boolean, default: false }, // <-- Bandera para ocultar el input
+  dependenciaDefault: { type: String, default: '' }    // <-- Valor automático (ej. 'IVEA')
 })
 
 const emit = defineEmits([
@@ -53,6 +55,9 @@ const buscarEnDirectorio = (texto) => {
 const onInputNombre = (e) => {
   const val = e.target.value
   emit('update:nombre', val)
+  if (props.dependenciaDefault && !props.dependencia) {
+    emit('update:dependencia', props.dependenciaDefault)
+  }
   buscarEnDirectorio(val)
 }
 
@@ -68,7 +73,8 @@ const onInputDependencia = (e) => {
 const seleccionarItem = (item) => {
   emit('update:nombre', item.nombre)
   emit('update:cargo', item.cargo || '')
-  emit('update:dependencia', item.dependencia || '')
+  // Si hay dependenciaDefault (como 'IVEA'), la prioriza; si no, usa la del directorio
+  emit('update:dependencia', props.dependenciaDefault || item.dependencia || '')
   emit('seleccionar', item)
   cerrarDropdown()
 }
@@ -116,7 +122,6 @@ const onKeydown = (e) => {
 
 <template>
   <div class="relative">
-    <!-- Fila de 3 inputs: Nombre (obligatorio) + Cargo (opcional) + Dependencia (opcional) -->
     <div class="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
       <input
         :value="nombre"
@@ -139,7 +144,9 @@ const onKeydown = (e) => {
         class="input flex-1 uppercase placeholder:normal-case"
       />
 
+      <!-- Se oculta cuando ocultarDependencia es true -->
       <input
+        v-if="!ocultarDependencia"
         :value="dependencia"
         @input="onInputDependencia"
         type="text"
