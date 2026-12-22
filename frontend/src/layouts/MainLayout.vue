@@ -1,26 +1,48 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { RouterLink, RouterView } from 'vue-router'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-
 import ToastContainer from '@/components/ui/ToastContainer.vue'
+import { Send, GitPullRequestArrow, Inbox, Package, Search, UserCircle2, LogOut } from 'lucide-vue-next'
 
-// datos de la sesión
+const router = useRouter()
 const authStore = useAuthStore()
 
-const user = computed(() => {
-  return authStore.user ?? null
+// Verifica si el usuario pertenece a Oficialía (Departamento de Archivo y Control Documental)
+const esOficialia = computed(() => {
+  const depto = authStore.user?.departamento
+  if (!depto) return false
+
+  const siglas = depto.siglas?.toUpperCase() || ''
+  const nombre = depto.nombre?.toUpperCase() || ''
+
+  return siglas === 'DACD' || siglas === 'ACD' || nombre.includes('ARCHIVO Y CONTROL DOCUMENTAL')
 })
 
-// Estructura de ejemplo para tus opciones dinámicas por rol
-const menuItems = ref([
-  { label: 'Emisión', to: '/emision' },
-  { label: 'Seguimiento', to: '/seguimiento' },
-  { label: 'Turnos', to: '/turno' },
-  { label: 'Paquetería', to: '/paqueteria' },
-  { label: 'Búsqueda', to: '/busqueda' },
-])
+// Lista dinámica de opciones visibles en el menú
+const menuItems = computed(() => {
+  const items = [
+    { label: 'Emisión', to: '/emision', icon: Send },
+    { label: 'Seguimiento', to: '/seguimiento', icon: GitPullRequestArrow },
+  ]
+
+  if (esOficialia.value) {
+    items.push(
+      { label: 'Turnos', to: '/turnos', icon: Inbox },
+      { label: 'Paquetería', to: '/paquetes', icon: Package }
+    )
+  }
+
+  items.push({ label: 'Búsqueda', to: '/busqueda', icon: Search })
+  return items
+})
+
+const cerrarSesion = () => {
+  authStore.logout()
+  router.push('/login')
+}
 </script>
+
 
 <template>
   <div class="min-h-screen flex flex-col bg-gray-50 text-gray-800 print:min-h-0 print:block">
@@ -40,26 +62,41 @@ const menuItems = ref([
           </div>
 
           <!-- Opciones de Navegación -->
-          <nav class="flex items-center gap-2 h-full text-sm">
-            <RouterLink 
-              v-for="item in menuItems" 
+          <nav class="flex items-center gap-1 h-full text-sm">
+            <RouterLink
+              v-for="item in menuItems"
               :key="item.to"
               :to="item.to"
-              class="py-4 px-2 border-b-4 border-transparent text-white/80 hover:text-white hover:border-amber-300/60 transition-colors"
-              active-class="!border-amber-300 !text-white font-semibold !bg-rose-800"
+              :class="[
+                'inline-flex items-center gap-2 py-4 px-3.5 border-b-4 transition-colors',
+                $route.path.startsWith(item.to)
+                  ? 'border-amber-300 text-white font-semibold bg-rose-800'
+                  : 'border-transparent text-white/80 hover:text-white hover:border-amber-300/60 hover:bg-rose-950/30'
+              ]"
             >
-            {{ item.label }}
+              <component :is="item.icon" class="w-4 h-4 opacity-90" />
+              <span>{{ item.label }}</span>
             </RouterLink>
           </nav>
         </div>
 
         <!-- Derecha: Usuario + Acciones -->
-        <div class="flex items-center gap-5 text-sm">
-          <span class="font-semibold uppercase text-xs hover:bg-gray-100 px-2.5 py-1 hover:rounded hover:text-gray-600">
-            {{ user.nombre }}
-          </span>
-          <button type="button" class="font-medium cursor-pointer" @click="authStore.logout()">
-            Salir
+        <div class="flex items-center gap-3 text-sm">
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-800/60 text-white/95">
+            <UserCircle2 class="w-4 h-4 text-amber-300 shrink-0" />
+            <span class="font-medium text-xs uppercase tracking-wide">
+              {{ authStore.user?.username }}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            @click="cerrarSesion"
+            title="Cerrar sesión"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white/85 hover:text-white hover:bg-rose-800 transition-colors cursor-pointer"
+          >
+            <LogOut class="w-4 h-4" />
+            <span>Salir</span>
           </button>
         </div>
 

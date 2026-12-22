@@ -132,8 +132,32 @@ class Turno(models.Model):
     def __str__(self):
         return f"Turno {self.numero_documento.numero} - {self.documento.numero_documento}"
 
+#Paquete
+class Paquete(models.Model):
+    TIPOS_PAQUETE = [
+        ('SOBRE CERRADO', 'Sobre cerrado'),
+        ('PAQUETE / CAJA', 'Paquete / Caja'),
+        ('VALIJA', 'Valija'),
+        ('RECIBO DE SERVICIOS', 'Recibo de servicios'),
+        ('OTRO', 'Otro'),
+    ]
 
+    area_destino = models.ForeignKey(Area, on_delete=models.PROTECT, related_name='paquetes')
+    departamento_destino = models.ForeignKey(Departamento, on_delete=models.PROTECT, null=True, blank=True, related_name='paquetes')
+    
+    fecha_recepcion = models.DateTimeField()
+    remitente = models.CharField(max_length=250)
+    tipo_paquete = models.CharField(max_length=50, choices=TIPOS_PAQUETE, default='SOBRE CERRADO')
+    guia_referencia = models.CharField(max_length=150, blank=True, default='SIN GUÍA')
+    fecha_documento = models.DateField(null=True, blank=True)
+    observaciones = models.CharField(max_length=250)
+    
+    impreso = models.BooleanField(default=False)
+    usuario = models.ForeignKey(User, on_delete=models.PROTECT)
+    activo = models.BooleanField(default=True)
 
+    def __str__(self):
+        return f"Paquete #{self.id} - {self.remitente}"
 
 # Usuarios
 class Perfil(models.Model):

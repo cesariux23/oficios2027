@@ -3,6 +3,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import Departamento, Area
 from .models import Documento, TipoDocumento, Emision, Responsable
 from .models import Turno
+from .models import Paquete
 
 class AreaSerializer(serializers.ModelSerializer):
     responsable = serializers.SerializerMethodField()
@@ -135,4 +136,26 @@ class TurnoSerializer(serializers.ModelSerializer):
             'fecha_cancelacion',
             'activo',
             'documento',
+        ]
+
+class PaqueteSerializer(serializers.ModelSerializer):
+    area_nombre = serializers.CharField(source='area_destino.nombre', read_only=True)
+    departamento_nombre = serializers.CharField(source='departamento_destino.nombre', read_only=True, default=None)
+
+    class Meta:
+        model = Paquete
+        fields = [
+            'id',
+            'area_destino',
+            'area_nombre',
+            'departamento_destino',
+            'departamento_nombre',
+            'fecha_recepcion',
+            'remitente',
+            'tipo_paquete',
+            'guia_referencia',
+            'fecha_documento',
+            'observaciones',
+            'impreso',
+            'activo',
         ]

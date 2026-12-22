@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework import viewsets
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
+from .serializers import PaqueteSerializer
 from .models import (
     Emision,
     Responsable,
@@ -21,6 +22,7 @@ from .models import (
     Turno,
     Responsable,
     Directorio,
+    Paquete,
 )
 from .serializers import EmisionSerializer, TipoDocumentoSerializer, TurnoSerializer
 from .services import obtener_siguiente_folio, liberar_folio, actualizar_responsable_area, limpiar_y_registrar_destinatarios
@@ -525,3 +527,126 @@ class TurnoCancelarView(APIView):
 
         serializer = TurnoSerializer(turno)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+class PaqueteView(APIView):
+    # LISTADO DEL DÍA (GET /api/paquetes/?fecha=2026-12-22)
+    def get(self, request):
+        fecha = request.query_params.get('fecha')
+        if not fecha:
+            return Response(
+                {'error': 'El parámetro fecha (YYYY-MM-DD) es obligatorio.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        queryset = Paquete.objects.select_related(
+            'area_destino',
+            'departamento_destino'
+        ).filter(
+            fecha_recepcion__date=fecha,
+            activo=True
+        ).order_by('-fecha_recepcion', '-id')
+
+        serializer = PaqueteSerializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # REGISTRAR PAQUETE (POST /api/paquetes/)
+    def post(self, request):
+        data = request.data
+        area_id = data.get('area_destino')
+        depto_id = data.get('departamento_destino') or None
+        fecha_recepcion = data.get('fecha_recepcion') or timezone.now()
+        remitente = data.get('remitente', '').strip().upper()
+        tipo_paquete = data.get('tipo_paquete', 'SOBRE CERRADO').strip().upper()
+        guia = data.get('guia_referencia', '').strip().upper() or 'SIN GUÍA'
+        fecha_doc = data.get('fecha_documento') or None
+        observaciones = data.get('observaciones', '').strip().upper()
+
+        if not area_id or not remitente or not observaciones:
+            return Response(
+                {'error': 'Área destino, remitente y observaciones son obligatorios.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        paquete = Paquete.objects.create(
+            area_destino_id=area_id,
+            departamento_destino_id=depto_id,
+            fecha_recepcion=fecha_recepcion,
+            remitente=remitente,
+            tipo_paquete=tipo_paquete,
+            guia_referencia=guia,
+            fecha_documento=fecha_doc,
+            observaciones=observaciones,
+            usuario=request.user,
+            activo=True
+        )
+
+        serializer = PaqueteSerializer(paquete)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+class PaqueteDetalleView(APIView):
+    # EDITAR PAQUETE (PATCH /api/paquetes/<int:pk>/)
+    def patch(self, request, pk):
+        paquete = get_object_or_404(Paquete, pk=pk, activo=True)
+        data = request.data
+
+        if 'area_destino' in data:
+            paquete.area_destino_id = data['area_destino']
+        if 'departamento_destino' in data:
+            paquete.departamento_destino_id = data['departamento_destino'] or None
+        if 'fecha_recepcion' in data:
+            paquete.fecha_recepcion = data['fecha_recepcion']
+        if 'remitente' in data:
+            paquete.remitente = data['remitente'].strip().upper()
+        if 'tipo_paquete' in data:
+            paquete.tipo_paquete = data['tipo_paquete'].strip().upper()
+        if 'guia_referencia' in data:
+            paquete.guia_referencia = data['guia_referencia'].strip().upper() or 'SIN GUÍA'
+        if 'fecha_documento' in data:
+            paquete.fecha_documento = data['fecha_documento'] or None
+        if 'observaciones' in data:
+            paquete.observaciones = data['observaciones'].strip().upper()
+
+        paquete.save()
+        serializer = PaqueteSerializer(paquete)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # ELIMINACIÓN LÓGICA (DELETE /api/paquetes/<int:pk>/)
+    def delete(self, request, pk):
+        paquete = get_object_or_404(Paquete, pk=pk, activo=True)
+        paquete.activo = False
+        paquete.save(update_fields=['activo'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+class PaqueteMarcarImpresosView(APIView):
+    # MARCAR LOTE COMO IMPRESO (POST /api/paquetes/marcar-impresos/)
+    def post(self, request):
+        ids = request.data.get('ids', [])
+        if ids:
+            Paquete.objects.filter(id__in=ids).update(impreso=True)
+        return Response({'ok': True}, status=status.HTTP_200_OK)
+
+class EstructuraOrganizacionalView(APIView):
+    def get(self, request):
+        areas = Area.objects.filter(activo=True).order_by('id')
+        resultado = []
+
+        for area in areas:
+            # 1. Entrada del Área (departamento_id=None)
+            resultado.append({
+                'area_id': area.id,
+                'departamento_id': None,
+                'nombre': area.nombre,
+                'siglas': area.siglas,
+            })
+
+            # 2. Departamentos hijos activos de esa Área
+            deptos = Departamento.objects.filter(area=area, activo=True).order_by('id')
+            for depto in deptos:
+                resultado.append({
+                    'area_id': area.id,
+                    'departamento_id': depto.id,
+                    'nombre': depto.nombre,
+                    'siglas': depto.siglas,
+                })
+
+        return Response(resultado, status=status.HTTP_200_OK)

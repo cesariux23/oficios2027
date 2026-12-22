@@ -28,6 +28,10 @@ from api.views import (
     TurnoView,
     TurnoDetalleView,
     TurnoCancelarView,
+    PaqueteView,
+    PaqueteDetalleView,
+    PaqueteMarcarImpresosView,
+    EstructuraOrganizacionalView,
 )
 
 urlpatterns = [
@@ -43,4 +47,8 @@ urlpatterns = [
     path('api/turnos/', TurnoView.as_view(), name='turnos'),
     path('api/turnos/<int:pk>/', TurnoDetalleView.as_view(), name='turno-detalle'),
     path('api/turnos/<int:pk>/cancelar/', TurnoCancelarView.as_view(), name='turno-cancelar'),
+    path('api/paquetes/', PaqueteView.as_view(), name='paquetes'),
+    path('api/paquetes/<int:pk>/', PaqueteDetalleView.as_view(), name='paquete-detalle'),
+    path('api/paquetes/marcar-impresos/', PaqueteMarcarImpresosView.as_view(), name='paquetes-marcar-impresos'),
+    path('api/estructura-organizacional/', EstructuraOrganizacionalView.as_view(), name='estructura-organizacional'),
 ]

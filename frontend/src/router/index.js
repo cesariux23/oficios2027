@@ -51,6 +51,12 @@ const routes = [
         name: 'turnos-imprimir',
         meta: { soloOficialia: true },
         component: () => import('@/views/Turnos/Imprimir.vue')
+      },
+      {
+        path: 'paquetes',
+        name: 'paquetes',
+        meta: { soloOficialia: true },
+        component: () => import('@/views/Paquetes/Index.vue')
       }
     ],
   },
@@ -69,14 +75,21 @@ const router = createRouter({
 router.beforeEach((to) => {
   const authStore = useAuthStore()
 
-  // Si la ruta requiere sesión y no hay token -> ir a Login
+  // 1. Verificar sesión iniciada
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     return { name: 'login' }
   }
 
-  // Si ya está logueado e intenta entrar a /login -> ir a Emisión
-  if (to.name === 'login' && authStore.isAuthenticated) {
-    return { name: 'emision' }
+  // 2. Verificar permiso de Oficialía en rutas marcadas con meta: { soloOficialia: true }
+  if (to.meta.soloOficialia) {
+    const depto = authStore.user?.departamento
+    const siglas = depto?.siglas?.toUpperCase() || ''
+    const nombre = depto?.nombre?.toUpperCase() || ''
+    const esOficialia = siglas === 'DACD' || siglas === 'ACD' || nombre.includes('ARCHIVO Y CONTROL DOCUMENTAL')
+
+    if (!esOficialia) {
+      return { name: 'emision' }
+    }
   }
 })
 
