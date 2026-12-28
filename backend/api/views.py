@@ -30,7 +30,7 @@ from .services import obtener_siguiente_folio, liberar_folio, actualizar_respons
 
 # Constantes de Oficialía (Departamento de Archivo y Control Documental)
 OFICIALIA_AREA_ID = 1       # Ajusta al ID real del Área padre de DACD en tu BD
-OFICIALIA_DEPTO_ID = 1      # Ajusta al ID real del Departamento DACD en tu BD
+OFICIALIA_DEPTO_ID = 29      # Ajusta al ID real del Departamento DACD en tu BD
 
 class TipoDocumentoListView(APIView):
     def get(self, request):
