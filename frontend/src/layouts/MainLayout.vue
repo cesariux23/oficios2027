@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import ToastContainer from '@/components/ui/ToastContainer.vue'
-import { Send, GitPullRequestArrow, Inbox, Package, Search, UserCircle2, LogOut } from 'lucide-vue-next'
+import { Send, GitPullRequestArrow, Inbox, Package, Search, UserCircle2, LogOut, Code } from 'lucide-vue-next'
 import { ref } from 'vue'
 
 import PerfilModal from '@/components/ui/PerfilModal.vue'
@@ -123,7 +123,7 @@ const cerrarSesion = () => {
     <footer class="bg-gray-100 border-t border-gray-200 px-6 py-2 text-xs text-gray-400 print:hidden">
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
         <p><b>Developed by:</b> IVEA • Tecnologías de la Información</p>
-        <p>@cesariux23 • v2027.01</p>
+        <p><a href="https://github.com/cesariux23/" target="_blank"><Code class="inline h-4 text-amber-600"></Code> @cesariux23</a> • v2027.01</p>
       </div>
     </footer>
   </div>
