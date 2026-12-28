@@ -27,7 +27,7 @@ const esOficialia = computed(() => {
 const menuItems = computed(() => {
   const items = [
     { label: 'Emisión', to: '/emision', icon: Send },
-    { label: 'Seguimiento', to: '/seguimiento', icon: GitPullRequestArrow },
+    //{ label: 'Seguimiento', to: '/seguimiento', icon: GitPullRequestArrow },
   ]
 
   if (esOficialia.value) {
@@ -37,7 +37,7 @@ const menuItems = computed(() => {
     )
   }
 
-  items.push({ label: 'Búsqueda', to: '/busqueda', icon: Search })
+  //items.push({ label: 'Búsqueda', to: '/busqueda', icon: Search })
   return items
 })
 

@@ -9,7 +9,7 @@ const props = defineProps({
   dependencia: { type: String, default: '' },
   placeholderNombre: { type: String, default: 'Nombre completo *' },
   placeholderCargo: { type: String, default: 'Cargo o puesto' },
-  placeholderDependencia: { type: String, default: 'Dependencia (opcional)' },
+  placeholderDependencia: { type: String, default: 'Departamento o Dependencia (opcional)' },
   required: { type: Boolean, default: true },
   mostrarEliminarFila: { type: Boolean, default: false },
   ocultarDependencia: { type: Boolean, default: false }, // <-- Bandera para ocultar el input
