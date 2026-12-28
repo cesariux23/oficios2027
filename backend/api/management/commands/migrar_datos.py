@@ -2,7 +2,7 @@ import csv
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from django.db import transaction
-from api.models import Area, Departamento, Perfil  # Ajusta si tu modelo de perfil tiene otro nombre
+from api.models import Area, Departamento, Perfil, TipoDocumento
 
 class Command(BaseCommand):
     help = 'Migra Áreas, Departamentos y Usuarios conservando sus IDs originales'
@@ -79,3 +79,23 @@ class Command(BaseCommand):
                         )
 
                 self.stdout.write(self.style.SUCCESS('Usuarios y perfiles migrados correctamente.'))
+    
+        tipos_catalogo = [
+            {'id': 1, 'tipo_documento': 'OFICIO', 'general': True},
+            {'id': 2, 'tipo_documento': 'CIRCULAR', 'general': True},
+            {'id': 3, 'tipo_documento': 'TARJETA INFORMATIVA', 'general': True},
+            {'id': 4, 'tipo_documento': 'MEMORÁNDUM', 'general': True},
+            {'id': 5, 'tipo_documento': 'TURNO', 'general': False},
+            {'id': 6, 'tipo_documento': 'PAQUETE', 'general': False},
+        ]
+
+        for t in tipos_catalogo:
+            TipoDocumento.objects.update_or_create(
+                id=t['id'],
+                defaults={
+                    'tipo': t['tipo_documento'],
+                    'general': t['general'],
+                    'activo': True,
+                }
+            )
+        self.stdout.write(self.style.SUCCESS('Catálogo de Tipos de Documento cargado.'))   
