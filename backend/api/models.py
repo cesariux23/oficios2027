@@ -32,7 +32,7 @@ class Responsable(models.Model):
 
 class Area(models.Model):
     nombre = models.CharField(max_length=150)
-    siglas = models.CharField(max_length=20, unique=True)
+    siglas = models.CharField(max_length=20, blank=True, default='') # Sin unique=True
     activo = models.BooleanField(default=True)
 
     def __str__(self):
@@ -40,7 +40,7 @@ class Area(models.Model):
 
 class Departamento(models.Model):
     nombre = models.CharField(max_length=150)
-    siglas = models.CharField(max_length=20, unique=True)
+    siglas = models.CharField(max_length=20, blank=True, default='') # Sin unique=True
     nivel =  models.CharField(max_length=20)
     area = models.ForeignKey(Area, on_delete=models.PROTECT, null= True)
     activo = models.BooleanField(default=True)
