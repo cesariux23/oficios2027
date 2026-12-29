@@ -10,12 +10,9 @@ class EstadoDocumento(models.TextChoices):
     CANCELADO = "Cancelado"
 
 class Directorio(models.Model):
-    nombre = models.CharField(max_length=250)
+    nombre = models.CharField(max_length=250, unique=True)
     cargo = models.CharField(max_length=250, blank=True, default='')
     dependencia = models.CharField(max_length=150, null=True, blank=True)
-
-    class Meta:
-        unique_together = ('nombre', 'cargo')
 
     def __str__(self):
         return f"{self.nombre} - {self.cargo}"

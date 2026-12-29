@@ -130,7 +130,6 @@ class EmisionView(APIView):
                 # Si el usuario confirmó actualizar al titular del área/departamento elegido en la serie:
                 if remitente_nombre:
                     if actualizar_resp:
-                        # Crea el contacto en Directorio y actualiza el titular en Responsable
                         actualizar_responsable_area(
                             area_id=serie_area_id,
                             departamento_id=serie_depto_id,
@@ -138,12 +137,12 @@ class EmisionView(APIView):
                             cargo=remitente_cargo
                         )
                     else:
-                        # Solo lo guarda en el Directorio general para futuros autocompletados
-                        Directorio.objects.get_or_create(
-                            nombre=remitente_nombre,
-                            cargo=remitente_cargo,
-                            dependencia='IVEA', # pertenecen a la organización del ivea
-                        )
+                        # Reutilizamos limpiar_y_registrar_destinatarios para no duplicar lógica
+                        limpiar_y_registrar_destinatarios([{
+                            'nombre': remitente_nombre,
+                            'cargo': remitente_cargo,
+                            'dependencia': 'IVEA'
+                        }])
 
                 # Buscar o crear la SerieNumerica usando serie_area_id y serie_depto_id
                 filtro_serie = {

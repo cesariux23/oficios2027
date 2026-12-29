@@ -82,8 +82,8 @@ class Command(BaseCommand):
     
         tipos_catalogo = [
             {'id': 1, 'tipo_documento': 'OFICIO', 'general': True},
-            {'id': 2, 'tipo_documento': 'CIRCULAR', 'general': True},
-            {'id': 3, 'tipo_documento': 'TARJETA INFORMATIVA', 'general': True},
+            {'id': 2, 'tipo_documento': 'TARJETA', 'general': True},
+            {'id': 3, 'tipo_documento': 'CIRCULAR', 'general': True},
             {'id': 4, 'tipo_documento': 'MEMORÁNDUM', 'general': True},
             {'id': 5, 'tipo_documento': 'TURNO', 'general': False},
             {'id': 6, 'tipo_documento': 'PAQUETE', 'general': False},
