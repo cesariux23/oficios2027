@@ -72,20 +72,43 @@ def liberar_folio(numero_documento):
 
 def actualizar_responsable_area(area_id, departamento_id, nombre, cargo):
     """
-    Crea o recupera el contacto en Directorio y actualiza el titular vigente
-    del Área o Departamento en la tabla Responsable.
+    Crea o actualiza el contacto en Directorio buscando por nombre (guardando
+    el nombre oficial del Área/Departamento como dependencia) y actualiza el
+    titular vigente en la tabla Responsable.
     """
     nombre_limpio = nombre.strip().upper()
     cargo_limpio = cargo.strip().upper()
     if not nombre_limpio:
         return None
 
-    contacto, _ = Directorio.objects.get_or_create(
-        nombre=nombre_limpio,
-        cargo=cargo_limpio,
-        dependencia='IVEA',
-    )
+    # Obtener el nombre oficial del Departamento o del Área para usarlo como dependencia
+    if departamento_id:
+        depto = Departamento.objects.get(pk=departamento_id)
+        dependencia_nombre = depto.nombre.strip().upper()
+    else:
+        area = Area.objects.get(pk=area_id)
+        dependencia_nombre = area.nombre.strip().upper()
 
+    # Buscar por nombre para actualizar cargo/dependencia sin crear duplicados
+    contacto = Directorio.objects.filter(nombre=nombre_limpio).first()
+    if not contacto:
+        contacto = Directorio.objects.create(
+            nombre=nombre_limpio,
+            cargo=cargo_limpio,
+            dependencia=dependencia_nombre
+        )
+    else:
+        campos_actualizar = []
+        if cargo_limpio and contacto.cargo != cargo_limpio:
+            contacto.cargo = cargo_limpio
+            campos_actualizar.append('cargo')
+        if contacto.dependencia != dependencia_nombre:
+            contacto.dependencia = dependencia_nombre
+            campos_actualizar.append('dependencia')
+        if campos_actualizar:
+            contacto.save(update_fields=campos_actualizar)
+
+    # Vincular como titular vigente en Responsable
     if departamento_id:
         resp, _ = Responsable.objects.update_or_create(
             departamento_id=departamento_id,
@@ -99,10 +122,11 @@ def actualizar_responsable_area(area_id, departamento_id, nombre, cargo):
 
     return resp
 
+
 def limpiar_y_registrar_destinatarios(destinatarios_raw, registrar_en_directorio=True):
     """
     Limpia la lista de destinatarios recibida desde Vue (solo 'nombre' es obligatorio),
-    normaliza a mayúsculas y opcionalmente alimenta el Directorio sin duplicados.
+    normaliza a mayúsculas y opcionalmente alimenta/actualiza el Directorio por nombre.
     """
     if not destinatarios_raw or not isinstance(destinatarios_raw, list):
         return []
@@ -123,10 +147,22 @@ def limpiar_y_registrar_destinatarios(destinatarios_raw, registrar_en_directorio
         })
 
         if registrar_en_directorio:
-            Directorio.objects.get_or_create(
-                nombre=nombre,
-                cargo=cargo,
-                defaults={'dependencia': dependencia}
-            )
+            contacto = Directorio.objects.filter(nombre=nombre).first()
+            if not contacto:
+                Directorio.objects.create(
+                    nombre=nombre,
+                    cargo=cargo,
+                    dependencia=dependencia
+                )
+            else:
+                campos_actualizar = []
+                if cargo and contacto.cargo != cargo:
+                    contacto.cargo = cargo
+                    campos_actualizar.append('cargo')
+                if dependencia and contacto.dependencia != dependencia:
+                    contacto.dependencia = dependencia
+                    campos_actualizar.append('dependencia')
+                if campos_actualizar:
+                    contacto.save(update_fields=campos_actualizar)
 
     return dest_limpios
